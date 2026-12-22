@@ -301,18 +301,36 @@ class DashboardTests(Base):
 
 class ExamDateTests(Base):
     def test_set_and_clear_exam_date(self):
-        from datetime import date, timedelta
-        day = (timezone.localdate() + timedelta(days=73)).isoformat()
-        res = self.client.post('/api/profile/exam-date/', json.dumps({'date': day}), content_type='application/json')
-        self.assertEqual(res.json(), {'date': day})
-        self.user.profile.refresh_from_db()
-        self.assertEqual(self.user.profile.test_date.isoformat(), day)
-        self.assertContains(self.client.get('/'), f'data-date="{day}"', html=False)
-        past = self.client.post('/api/profile/exam-date/', json.dumps({'date': '2000-01-01'}), content_type='application/json')
-        self.assertEqual(past.status_code, 400)
-        self.client.post('/api/profile/exam-date/', json.dumps({'date': ''}), content_type='application/json')
-        self.user.profile.refresh_from_db()
-        self.assertIsNone(self.user.profile.test_date)
+        from datetime import date
+        from unittest import mock
+        post = lambda d: self.client.post('/api/profile/exam-date/', json.dumps({'date': d}), content_type='application/json')
+        with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 12, 22)):
+            res = post('2027-03-06')                      # an official SAT date
+            self.assertEqual(res.json(), {'date': '2027-03-06'})
+            self.user.profile.refresh_from_db()
+            self.assertEqual(self.user.profile.test_date, date(2027, 3, 6))
+            page = self.client.get('/')
+            self.assertContains(page, 'data-date="2027-03-06"', html=False)
+            self.assertContains(page, '<option value="2027-05-01">1 May 2027</option>', html=False)
+            self.assertNotContains(page, 'value="2026-12-05"')   # already past
+            self.assertNotContains(page, 'type="date"')         # a list of official dates, no calendar
+            self.assertEqual(post('2027-03-07').status_code, 400)   # not an SAT date
+            self.assertEqual(post('2026-12-05').status_code, 400)   # official but past
+            post('')
+            self.user.profile.refresh_from_db()
+            self.assertIsNone(self.user.profile.test_date)
+
+    def test_profile_form_offers_official_dates(self):
+        from datetime import date
+        from unittest import mock
+        from accounts.forms import ProfileForm
+        self.user.profile.test_date = date(2026, 12, 5)    # chosen earlier, now past: stays selectable
+        self.user.profile.save()
+        with mock.patch('django.utils.timezone.localdate', return_value=date(2026, 12, 22)):
+            form = ProfileForm(instance=self.user.profile)
+            values = [v for v, _ in form.fields['test_date'].choices]
+            self.assertEqual(values[:3], ['', '2026-12-05', '2027-03-06'])
+            self.assertIn('<select', str(form['test_date']))
 
     def test_new_year_season(self):
         from datetime import date

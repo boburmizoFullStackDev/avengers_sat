@@ -26,11 +26,13 @@
 </section>
 
 <section class="panel countdown" id="countdown" data-date="{{ profile.test_date|date:'Y-m-d' }}" data-url="{% url 'api_exam_date' %}">
-    <label class="cd-pill" title="Change your exam date">
-        {% include 'partials/icon.html' with name='calendar' %}
-        <span id="cdLabel">{% if profile.test_date %}Exam date: {{ profile.test_date|date:'j F Y' }}{% else %}Set your exam date{% endif %}</span>
+    <label class="cd-pill" title="Choose your SAT date">
+        <span id="cdLabel">{% if profile.test_date %}Exam date: {{ profile.test_date|date:'j F Y' }}{% else %}Choose your SAT date{% endif %}</span>
         <svg class="updown" viewBox="0 0 12 16" aria-hidden="true"><path d="M3 6l3-3 3 3M3 10l3 3 3-3"/></svg>
-        <input type="date" id="cdInput" value="{{ profile.test_date|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}" aria-label="Exam date">
+        <select id="cdInput" aria-label="Official SAT date">
+            <option value="">Not decided yet</option>
+            {% for iso, label in sat_dates %}<option value="{{ iso }}"{% if iso == profile.test_date|date:'Y-m-d' %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
     </label>
     <div class="cd-grid" role="timer" aria-live="off">
         <div class="cd-unit"><b id="cdDays">--</b><small>Days</small></div><i class="cd-sep"></i>
@@ -38,7 +40,7 @@
         <div class="cd-unit"><b id="cdMinutes">--</b><small>Minutes</small></div><i class="cd-sep"></i>
         <div class="cd-unit"><b id="cdSeconds">--</b><small>Seconds</small></div>
     </div>
-    <div class="cd-note" id="cdNote">{% if not profile.test_date %}Pick the day you sit the SAT and we'll count down to it.{% endif %}</div>
+    <div class="cd-note" id="cdNote">{% if not profile.test_date %}Pick your official SAT date and we'll count down to it.{% endif %}</div>
     <div class="err text-center" id="cdError"></div>
 </section>
 
@@ -127,13 +129,13 @@
 </div>
 </div>
 {{ user.pk|json_script:'user-id' }}
-{% if new_year %}{% include 'partials/stickers.html' with where='app' %}{% endif %}
+{% if new_year %}{% include 'partials/stickers.html' %}{% endif %}
 {% endblock %}
 {% block extra_js %}
 {% if new_year %}<script src="{% static 'js/snow.js' %}"></script>{% endif %}
 <script>
 (function () {
-  // Exam countdown to 08:00 Tashkent time (UTC+5) on the exam day; the pill changes the date.
+  // Exam countdown to 08:00 Tashkent time (UTC+5) on the exam day; the pill picks an official SAT date.
   const box = document.getElementById("countdown");
   const input = document.getElementById("cdInput");
   const ids = ["cdDays", "cdHours", "cdMinutes", "cdSeconds"].map((id) => document.getElementById(id));
@@ -142,8 +144,8 @@
   function setDate(iso) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
     target = m ? Date.UTC(+m[1], +m[2] - 1, +m[3], 3, 0, 0) : null;
-    document.getElementById("cdLabel").textContent = m ? `Exam date: ${fmt.format(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])))}` : "Set your exam date";
-    document.getElementById("cdNote").textContent = m ? "" : "Pick the day you sit the SAT and we'll count down to it.";
+    document.getElementById("cdLabel").textContent = m ? `Exam date: ${fmt.format(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])))}` : "Choose your SAT date";
+    document.getElementById("cdNote").textContent = m ? "" : "Pick your official SAT date and we'll count down to it.";
     tick();
   }
   function tick() {
@@ -151,13 +153,11 @@
     let s = Math.max(0, Math.floor((target - Date.now()) / 1000));
     const parts = [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60];
     ids.forEach((el, i) => { const v = String(parts[i]).padStart(2, "0"); if (el.textContent !== v) el.textContent = v; });
-    if (s === 0) document.getElementById("cdNote").textContent = "Good luck today! You've got this.";
+    if (s === 0) {
+      document.getElementById("cdNote").textContent = Date.now() - target < 86400000
+        ? "Good luck today! You've got this." : "Your SAT date has passed. Choose your next one.";
+    }
   }
-  box.querySelector(".cd-pill").addEventListener("click", (e) => {
-    if (e.target === input) return;
-    e.preventDefault();
-    try { input.showPicker(); } catch (err) { input.focus(); }
-  });
   input.addEventListener("change", async () => {
     const err = document.getElementById("cdError");
     err.textContent = "";

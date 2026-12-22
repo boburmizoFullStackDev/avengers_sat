@@ -24,7 +24,7 @@
 <div class="shell">
     <aside class="side" id="side" aria-label="Sidebar">
         <div class="side-head">
-            <a href="{% url 'home' %}" class="zc-logo" aria-label="zehncore home">{% include 'partials/logo.html' with sub='SAT preparation' %}</a>
+            <a href="{% url 'home' %}" class="zc-logo" aria-label="zehncore home">{% include 'partials/logo.html' %}</a>
             <button class="icon-btn side-toggle" type="button" id="sideToggle" aria-label="Collapse the sidebar" title="Collapse">{% include 'partials/icon.html' with name='panel' %}</button>
         </div>
         {% if user.is_authenticated %}

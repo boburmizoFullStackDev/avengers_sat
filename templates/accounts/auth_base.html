@@ -3,7 +3,7 @@
 {% block body %}
 <div class="stage">
     <svg class="stage-z" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5.5 5.8h13L5.5 18.2h13" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    {% if new_year %}{% include 'partials/stickers.html' with where='stage' %}{% endif %}
+    {% if new_year %}{% include 'partials/stickers.html' %}{% endif %}
     <div class="stage-grid">
         <section class="pitch">
             <div class="pitch-brand">{% include 'partials/logo.html' with variant='light' size='lg' word=False %}<span class="zc-word">zehn<b>core</b></span></div>
@@ -24,10 +24,7 @@
             <div class="auth-card">
                 <div class="auth-brand">
                     {% include 'partials/logo.html' with size='lg' word=False %}
-                    <div>
-                        <div class="zc-word">zehn<b>core</b></div>
-                        <div class="tag">SAT preparation</div>
-                    </div>
+                    <div class="zc-word">zehn<b>core</b></div>
                 </div>
                 {% include 'partials/messages.html' %}
                 {% block card %}{% endblock %}

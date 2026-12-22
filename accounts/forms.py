@@ -1,3 +1,4 @@
+import datetime
 import io
 
 from django import forms
@@ -5,8 +6,9 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import InMemoryUploadedFile
 from django.db.models import Q
+from django.utils import timezone
 
-from . import geo
+from . import geo, sat_dates
 from .models import SUBJECT_CHOICES, Profile
 
 MAX_PHOTO_BYTES = 200 * 1024
@@ -98,6 +100,9 @@ class RegisterForm(LocationMixin, UserCreationForm):
 class ProfileForm(LocationMixin, forms.ModelForm):
     subjects = forms.MultipleChoiceField(choices=SUBJECT_CHOICES, widget=forms.CheckboxSelectMultiple)
     email = forms.EmailField(required=False, widget=forms.EmailInput(attrs={'class': 'form-control'}))
+    # Official SAT dates only (accounts/sat_dates.py): a list, not a calendar.
+    test_date = forms.TypedChoiceField(label='SAT date', required=False, coerce=datetime.date.fromisoformat,
+                                       empty_value=None, widget=forms.Select(attrs={'class': 'form-select'}))
 
     class Meta:
         model = Profile
@@ -110,7 +115,6 @@ class ProfileForm(LocationMixin, forms.ModelForm):
             'telegram': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '@username'}),
             'school': forms.TextInput(attrs={'class': 'form-control'}),
             'target_score': forms.NumberInput(attrs={'class': 'form-control', 'min': 400, 'max': 1600, 'step': 10}),
-            'test_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}, format='%Y-%m-%d'),
             'bio': forms.Textarea(attrs={'class': 'form-control', 'rows': 3}),
         }
 
@@ -118,6 +122,10 @@ class ProfileForm(LocationMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self._setup_location()
         self.fields['full_name'].required = True
+        current = self.instance.test_date if self.instance and self.instance.pk else None
+        self.fields['test_date'].choices = [('', 'Not decided yet')] + sat_dates.choices(timezone.localdate(), keep=current)
+        if current:
+            self.initial['test_date'] = current.isoformat()
         if self.instance and self.instance.pk:
             self.fields['email'].initial = self.instance.user.email
             self.initial['subjects'] = self.instance.subject_list

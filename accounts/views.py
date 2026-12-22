@@ -136,10 +136,11 @@ def api_exam_date(request):
         day = datetime.date.fromisoformat(raw) if raw else None
     except (ValueError, AttributeError, UnicodeDecodeError):
         return JsonResponse({'error': 'Send a date as YYYY-MM-DD.'}, status=400)
-    today = timezone.localdate()
-    if day and not today <= day <= today + datetime.timedelta(days=3 * 365):
-        return JsonResponse({'error': 'Choose a date from today up to three years ahead.'}, status=400)
+    from .sat_dates import upcoming
+
     profile = request.user.profile
+    if day and day not in upcoming(timezone.localdate()):
+        return JsonResponse({'error': 'Choose one of the official SAT dates.'}, status=400)
     profile.test_date = day
     profile.save(update_fields=['test_date'])
     return JsonResponse({'date': day.isoformat() if day else ''})

@@ -138,9 +138,12 @@ Plain `django.contrib.auth` with sessions. No email verification, no social logi
   `createsuperuser` can still use their username. The last Gmail is remembered in a `last_username` cookie (1 year).
 - Changing the Gmail in Edit profile changes the login too (students must keep a Gmail; staff may use any email).
 - **Exam countdown**: the dashboard counts down to 08:00 Tashkent time on `Profile.test_date`; the student changes the
-  date from the dashboard (`POST /api/profile/exam-date/`, today to three years ahead, or empty to clear).
+  date from the dashboard or Edit profile, choosing from the official SAT dates in `accounts/sat_dates.py` (no
+  calendar). `POST /api/profile/exam-date/` accepts only an upcoming official date, or empty to clear. Add each new
+  College Board year to `SAT_DATES`; 2027-28 dates there are the anticipated ones.
 - **New Year mode** (`core.context_processors.season`): from 1 December to 15 January the dashboard and the log-in /
-  register pages show falling ❄ (`static/js/snow.js`) and six SVG stickers (`templates/partials/sticker.html`).
+  register pages show falling ❄ (`static/js/snow.js`); six SVG stickers (`templates/partials/sticker.html`) fall
+  among them at the same 12–24px size.
 - **Forgot password**: there is no email. The student messages support; staff set a new password
   on `/dashboard/student/<id>/` (`SetPasswordForm`). Staff can reset students only; the admin can also reset staff.
   Nobody can reset a superuser's password here.

@@ -2,6 +2,8 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from django.utils import timezone
 
+from accounts import sat_dates
+
 from .models import Test
 
 
@@ -61,6 +63,7 @@ def home(request):
         'profile': profile,
         'greeting': greeting,
         'today': timezone.localdate(),
+        'sat_dates': sat_dates.choices(timezone.localdate(), keep=profile.test_date),
         'accuracy': round(100 * first_try / tried) if tried else 0,
         'tried': tried,
         'first_try': first_try,

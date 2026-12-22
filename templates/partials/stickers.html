@@ -1,9 +1,9 @@
-{# New Year stickers in the page background. where='app' (dashboard margins) or 'stage' (around the log-in card). #}
-<div class="stickers stickers-{{ where }}" aria-hidden="true">
-    <span class="sticker s1">{% include 'partials/sticker.html' with name='tree' %}</span>
-    <span class="sticker s2">{% include 'partials/sticker.html' with name='gift' %}</span>
-    <span class="sticker s3">{% include 'partials/sticker.html' with name='bauble' %}</span>
-    <span class="sticker s4">{% include 'partials/sticker.html' with name='snowman' %}</span>
-    <span class="sticker s5">{% include 'partials/sticker.html' with name='cane' %}</span>
-    <span class="sticker s6 wide">{% include 'partials/sticker.html' with name='year' %}</span>
-</div>
+{# New Year stickers: static/js/snow.js copies them out of this template and lets them fall with the snow. #}
+<template id="zcStickers">
+    <span data-r="1">{% include 'partials/sticker.html' with name='tree' %}</span>
+    <span data-r="1">{% include 'partials/sticker.html' with name='gift' %}</span>
+    <span data-r="1">{% include 'partials/sticker.html' with name='bauble' %}</span>
+    <span data-r="1">{% include 'partials/sticker.html' with name='snowman' %}</span>
+    <span data-r="1">{% include 'partials/sticker.html' with name='cane' %}</span>
+    <span data-r="1.75">{% include 'partials/sticker.html' with name='year' %}</span>
+</template>
