@@ -35,9 +35,10 @@ Progress is written to localStorage on every change and sent to the server in a 
   const local = readLocal()[T.slug];
   let st;
   let needPush = false;
-  if (local && (!server || (local.savedAt || 0) > (server.savedAt || 0))) {
+  // The newer copy wins. On a tie keep the local one: it also remembers the current question.
+  if (local && (!server || (local.savedAt || 0) >= (server.savedAt || 0))) {
     st = local;
-    needPush = true;
+    needPush = !server || local.savedAt > server.savedAt;
   } else {
     st = server || freshState();
     if (!server) needPush = true;

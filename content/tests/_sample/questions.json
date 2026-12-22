@@ -12,7 +12,8 @@
       "x": [-2, 6], "y": [-3, 8], "grid": 1,
       "plots": [
         {"fn": "x^2 - 4*x + 3", "domain": [-1, 5], "label": "f"},
-        {"points": [[1, 0], [3, 0], [2, -1]], "label": true}
+        {"points": [[1, 0], [3, 0]], "label": true},
+        {"points": [[2, -1]]}
       ]
     },
     "choices": [
