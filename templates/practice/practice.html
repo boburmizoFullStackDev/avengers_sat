@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Practice{% endblock %}
+{% block page_title %}Practice{% endblock %}
+{% block content %}
+<div class="alert alert-warning d-none align-items-center justify-content-between" id="localSession">
+    <span><i class="bi bi-hourglass-split"></i> You have an unsaved practice session: <strong id="localTitle"></strong> (<span id="localDone"></span>).</span>
+    <a href="{% url 'practice_session_local' %}" class="btn btn-sm btn-primary">Continue</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-body p-4">
+                <ul class="nav nav-pills mb-3">
+                    {% for key, label in subjects %}
+                    <li class="nav-item"><a class="nav-link {% if key == subject %}active{% endif %}" href="?subject={{ key }}">{{ label }}</a></li>
+                    {% endfor %}
+                </ul>
+                <form method="get" action="{% url 'practice_new' %}" id="startForm">
+                    <input type="hidden" name="subject" value="{{ subject }}">
+                    <div class="mb-3">
+                        <label class="form-label" for="skill">Skill</label>
+                        <select class="form-select" name="skill" id="skill">
+                            <option value="">All skills ({{ total }} questions)</option>
+                            {% for skill, n in skills %}<option value="{{ skill }}">{{ skill }} ({{ n }})</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="row">
+                        <div class="col-sm-6 mb-3">
+                            <label class="form-label" for="difficulty">Difficulty</label>
+                            <select class="form-select" name="difficulty" id="difficulty">
+                                <option value="">Any</option>
+                                {% for key, label in difficulties %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <label class="form-label" for="count">Questions</label>
+                            <select class="form-select" name="count" id="count">
+                                {% for n in counts %}<option value="{{ n }}">{% if n %}{{ n }}{% else %}All{% endif %}</option>{% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="only_new" value="1" id="onlyNew">
+                        <label class="form-check-label" for="onlyNew">Only questions I haven't tried</label>
+                    </div>
+                    <button class="btn btn-primary" {% if not total %}disabled{% endif %}>Start practice</button>
+                    {% if not total %}<span class="text-muted small ms-2">The question bank for this subject is empty for now.</span>{% endif %}
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">Saved sessions</div>
+            <ul class="list-group list-group-flush">
+                {% for s in sessions %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <a href="{% url 'practice_session' s.pk %}">{{ s.title }}</a>
+                    <span class="small text-muted">{{ s.solved_count }}/{{ s.question_ids|length }}</span>
+                </li>
+                {% empty %}
+                <li class="list-group-item text-muted small">Save a session to keep it here and in Results.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{{ user.pk|json_script:'user-id' }}
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  const user = JSON.parse(document.getElementById("user-id").textContent);
+  let s = null;
+  try { s = (JSON.parse(localStorage.getItem(`avsat-practice-v1:${user}`)) || {}).current; } catch (e) {}
+  if (!s || !s.ids || !s.ids.length) return;
+  const done = Object.values(s.st || {}).filter((v) => v.s || v.r).length;
+  document.getElementById("localTitle").textContent = s.title || "Practice";
+  document.getElementById("localDone").textContent = `${done} of ${s.ids.length} done`;
+  const box = document.getElementById("localSession");
+  box.classList.remove("d-none");
+  box.classList.add("d-flex");
+  document.getElementById("startForm").addEventListener("submit", (e) => {
+    if (!confirm("Starting a new session replaces your unsaved one. Continue?")) e.preventDefault();
+  });
+})();
+</script>
+{% endblock %}
