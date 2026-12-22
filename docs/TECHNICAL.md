@@ -82,7 +82,7 @@ Every page is a function-based view that renders a template extending `templates
 
 | Path | View | Who |
 |---|---|---|
-| `/` | `exams.home`: the student's dashboard (accuracy, stats, unfinished test, practice progress, recent results). No landing page: visitors are sent to `/login/` | student |
+| `/` | `exams.home`: the student's dashboard (hero, stat tiles, score progress chart + exam countdown, unfinished test, practice progress, recent results). No landing page: visitors are sent to `/login/` | student |
 | `/tests/` | `exams.mock_tests`: catalogue of mock tests for the student's subjects, with status and filters | student |
 | `/register/`, `/login/`, `/logout/` (POST) | accounts | anyone |
 | `/profile/`, `/profile/edit/`, `/password/change/` | accounts | student |
@@ -138,12 +138,19 @@ Plain `django.contrib.auth` with sessions. No email verification, no social logi
   `createsuperuser` can still use their username. The last Gmail is remembered in a `last_username` cookie (1 year).
 - Changing the Gmail in Edit profile changes the login too (students must keep a Gmail; staff may use any email).
 - **Exam countdown**: the dashboard counts down to 08:00 Tashkent time on `Profile.test_date`; the student changes the
-  date from the dashboard or Edit profile, choosing from the official SAT dates in `accounts/sat_dates.py` (no
+  date from the dashboard's date menu or Edit profile, choosing from the official SAT dates in `accounts/sat_dates.py` (no
   calendar). `POST /api/profile/exam-date/` accepts only an upcoming official date, or empty to clear. Add each new
   College Board year to `SAT_DATES`; 2027-28 dates there are the anticipated ones.
-- **New Year mode** (`core.context_processors.season`): from 1 December to 15 January the dashboard and the log-in /
-  register pages show falling ❄ (`static/js/snow.js`); six SVG stickers (`templates/partials/sticker.html`) fall
-  among them at the same 12–24px size.
+- **Score progress** (dashboard, `attempts.services.score_progress`, `static/js/score-chart.js`): one point per
+  submitted mock, re-graded; the value is a linear section estimate `200 + 600 × correct/total` rounded to 10
+  (`section_estimate`), not an official SAT conversion. Headline = latest Math + latest R&W; dashed "target pace" line
+  = target score / 2. A table view under the chart has the same numbers.
+- **New Year mode** (`core.context_processors.season`, `new_year` + `new_year_label`): from 1 December to 15 January
+  every page (`{% block seasonal %}` in `base.html`) shows falling ❄ (`static/js/snow.js`) with six SVG stickers
+  (`templates/partials/sticker.html`) falling among them at the same 12–24px size; the dashboard hero carries a year
+  badge. The test and practice screens leave the block empty so the exam stays neutral.
+- **Favicon**: `static/img/logo.svg`, with `favicon-32.png` / `apple-touch-icon.png` fallbacks rendered from it and
+  `/favicon.ico` redirecting to the PNG.
 - **Forgot password**: there is no email. The student messages support; staff set a new password
   on `/dashboard/student/<id>/` (`SetPasswordForm`). Staff can reset students only; the admin can also reset staff.
   Nobody can reset a superuser's password here.

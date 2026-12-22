@@ -23,25 +23,7 @@
         </div>
     </div>
     {% include 'partials/hero_art.html' %}
-</section>
-
-<section class="panel countdown" id="countdown" data-date="{{ profile.test_date|date:'Y-m-d' }}" data-url="{% url 'api_exam_date' %}">
-    <label class="cd-pill" title="Choose your SAT date">
-        <span id="cdLabel">{% if profile.test_date %}Exam date: {{ profile.test_date|date:'j F Y' }}{% else %}Choose your SAT date{% endif %}</span>
-        <svg class="updown" viewBox="0 0 12 16" aria-hidden="true"><path d="M3 6l3-3 3 3M3 10l3 3 3-3"/></svg>
-        <select id="cdInput" aria-label="Official SAT date">
-            <option value="">Not decided yet</option>
-            {% for iso, label in sat_dates %}<option value="{{ iso }}"{% if iso == profile.test_date|date:'Y-m-d' %} selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-    </label>
-    <div class="cd-grid" role="timer" aria-live="off">
-        <div class="cd-unit"><b id="cdDays">--</b><small>Days</small></div><i class="cd-sep"></i>
-        <div class="cd-unit"><b id="cdHours">--</b><small>Hours</small></div><i class="cd-sep"></i>
-        <div class="cd-unit"><b id="cdMinutes">--</b><small>Minutes</small></div><i class="cd-sep"></i>
-        <div class="cd-unit"><b id="cdSeconds">--</b><small>Seconds</small></div>
-    </div>
-    <div class="cd-note" id="cdNote">{% if not profile.test_date %}Pick your official SAT date and we'll count down to it.{% endif %}</div>
-    <div class="err text-center" id="cdError"></div>
+    {% if new_year %}<span class="hero-year" title="Happy New Year {{ new_year_label }}!">{% include 'partials/sticker.html' with name='year' year=new_year_label %}</span>{% endif %}
 </section>
 
 <section class="stats">
@@ -70,6 +52,80 @@
         <span class="stat-icon">{% include 'partials/icon.html' with name='bolt' %}</span>
     </div>
 </section>
+
+<div class="dash-row">
+    <section class="panel score-panel" id="scorePanel">
+        <div class="sp-head">
+            <div>
+                <div class="sp-label">Score progress</div>
+                {% if progress.head %}
+                <div class="sp-value">{{ progress.head.value }}<small>/{{ progress.head.out_of }}</small>
+                    {% if progress.head.change %}<span class="sp-change {% if progress.head.change > 0 %}up{% else %}down{% endif %}" title="Since your previous {% if progress.head.change_subject == 'math' %}Math{% else %}Reading &amp; Writing{% endif %} mock">{% if progress.head.change > 0 %}▲ +{{ progress.head.change }}{% else %}▼ {{ progress.head.change }}{% endif %}</span>{% endif %}
+                </div>
+                <div class="sp-sub">Estimated{% if progress.head.math and progress.head.english %} · Math {{ progress.head.math }} + R&amp;W {{ progress.head.english }}{% elif progress.head.math %} Math section{% else %} Reading &amp; Writing section{% endif %}</div>
+                {% else %}
+                <div class="sp-value muted-v">—</div>
+                {% endif %}
+            </div>
+            <a class="sp-target" href="{% url 'profile_edit' %}" title="Change your target score">
+                <span class="sp-label">Target score</span>
+                <span class="sp-target-v">{{ profile.target_score|default:'Set' }}{% include 'partials/icon.html' with name='edit' %}</span>
+            </a>
+        </div>
+        {% if progress.points %}
+            {% if progress.subjects|length > 1 %}
+            <div class="sp-legend" aria-hidden="true"><span class="k-math">Math</span><span class="k-english">Reading &amp; Writing</span>{% if profile.target_score %}<span class="k-target">Target pace</span>{% endif %}</div>
+            {% elif profile.target_score %}
+            <div class="sp-legend" aria-hidden="true"><span class="k-{{ progress.subjects.0 }}">{% if progress.subjects.0 == 'math' %}Math{% else %}Reading &amp; Writing{% endif %}</span><span class="k-target">Target pace</span></div>
+            {% endif %}
+            <div class="sp-plot" id="spPlot" role="img" aria-label="Estimated section score after each mock test, from 200 to 800"></div>
+            <details class="sp-table">
+                <summary>Show as a table</summary>
+                <table>
+                    <thead><tr><th>Date</th><th>Mock test</th><th>Correct</th><th>Estimate</th></tr></thead>
+                    <tbody>{% for pt in progress.points reversed %}<tr><td>{{ pt.label }}</td><td>{{ pt.title }}</td><td>{{ pt.correct }}/{{ pt.total }}</td><td><b>{{ pt.score }}</b></td></tr>{% endfor %}</tbody>
+                </table>
+            </details>
+            <p class="sp-foot">An estimate on the 200–800 section scale from your share of correct answers. The real SAT scales each test differently.</p>
+        {% else %}
+            <div class="sp-empty">
+                <svg viewBox="0 0 120 48" aria-hidden="true"><path d="M4 40 30 30l22 6 26-18 22 4 12-14" fill="none" stroke="#C9D5FF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/><circle cx="112" cy="8" r="4" fill="#FFC247"/></svg>
+                <b>Your score line starts with your first mock</b>
+                <span>Finish a mock test and your estimated score shows up here after every test.</span>
+                <a class="zb zb-primary zb-sm" href="{% url 'mock_tests' %}">Go to mock tests</a>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="panel countdown" id="countdown" data-date="{{ profile.test_date|date:'Y-m-d' }}" data-url="{% url 'api_exam_date' %}">
+        <div class="cd-title">{% include 'partials/icon.html' with name='calendar' %}Exam countdown</div>
+        <div class="cd-picker">
+            <button type="button" class="cd-pill" id="cdBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="cdMenu">
+                <span id="cdLabel">{% if profile.test_date %}Exam date: {{ profile.test_date|date:'j F Y' }}{% else %}Choose your SAT date{% endif %}</span>
+                <svg class="updown" viewBox="0 0 12 16" aria-hidden="true"><path d="M3 6l3-3 3 3M3 10l3 3 3-3"/></svg>
+            </button>
+            <div class="cd-menu" id="cdMenu" role="listbox" aria-label="Official SAT dates" tabindex="-1" hidden>
+                <div class="cd-menu-head">Official SAT dates</div>
+                {% for d in sat_dates %}
+                <button type="button" class="cd-opt" role="option" data-value="{{ d.iso }}" aria-selected="{% if d.iso == profile.test_date|date:'Y-m-d' %}true{% else %}false{% endif %}">
+                    <span class="cd-opt-day">{{ d.day }}</span>
+                    <span class="cd-opt-main"><b>{{ d.month }}</b><small>{{ d.weekday }} · {% if d.days > 0 %}in {{ d.days }} day{{ d.days|pluralize }}{% elif d.days == 0 %}today{% else %}passed{% endif %}</small></span>
+                    <svg class="cd-opt-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg>
+                </button>
+                {% endfor %}
+                <button type="button" class="cd-opt cd-opt-clear" role="option" data-value="" aria-selected="{% if profile.test_date %}false{% else %}true{% endif %}">Not decided yet</button>
+            </div>
+        </div>
+        <div class="cd-grid" role="timer" aria-live="off">
+            <div class="cd-unit"><b id="cdDays">--</b><small>Days</small></div><i class="cd-sep"></i>
+            <div class="cd-unit"><b id="cdHours">--</b><small>Hours</small></div><i class="cd-sep"></i>
+            <div class="cd-unit"><b id="cdMinutes">--</b><small>Minutes</small></div><i class="cd-sep"></i>
+            <div class="cd-unit"><b id="cdSeconds">--</b><small>Seconds</small></div>
+        </div>
+        <div class="cd-note" id="cdNote">{% if not profile.test_date %}Pick your official SAT date and we'll count down to it.{% endif %}</div>
+        <div class="err text-center" id="cdError"></div>
+    </section>
+</div>
 
 {% for test, s in in_progress %}
 <a class="panel continue" href="{% url 'test_take' test.slug %}" style="color:inherit">
@@ -129,15 +185,18 @@
 </div>
 </div>
 {{ user.pk|json_script:'user-id' }}
-{% if new_year %}{% include 'partials/stickers.html' %}{% endif %}
+{{ progress.points|json_script:'score-points' }}
+{{ profile.target_score|json_script:'score-target' }}
 {% endblock %}
 {% block extra_js %}
-{% if new_year %}<script src="{% static 'js/snow.js' %}"></script>{% endif %}
+<script src="{% static 'js/score-chart.js' %}"></script>
 <script>
 (function () {
   // Exam countdown to 08:00 Tashkent time (UTC+5) on the exam day; the pill picks an official SAT date.
   const box = document.getElementById("countdown");
-  const input = document.getElementById("cdInput");
+  const btn = document.getElementById("cdBtn");
+  const menu = document.getElementById("cdMenu");
+  const opts = Array.from(menu.querySelectorAll(".cd-opt"));
   const ids = ["cdDays", "cdHours", "cdMinutes", "cdSeconds"].map((id) => document.getElementById(id));
   const fmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   let target = null;
@@ -158,16 +217,37 @@
         ? "Good luck today! You've got this." : "Your SAT date has passed. Choose your next one.";
     }
   }
-  input.addEventListener("change", async () => {
+  // The date menu: a styled list of official SAT dates (keyboard: arrows, Enter, Escape).
+  const selected = () => opts.find((o) => o.getAttribute("aria-selected") === "true") || opts[0];
+  function openMenu(open) {
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    box.classList.toggle("menu-open", open);
+    if (open) selected().focus({ preventScroll: true });
+  }
+  btn.addEventListener("click", () => openMenu(menu.hidden));
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".cd-picker")) openMenu(false); });
+  menu.addEventListener("keydown", (e) => {
+    const i = opts.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      opts[(i + (e.key === "ArrowDown" ? 1 : opts.length - 1)) % opts.length].focus();
+    } else if (e.key === "Escape") { openMenu(false); btn.focus(); }
+    else if (e.key === "Tab") openMenu(false);
+  });
+  opts.forEach((o) => o.addEventListener("click", async () => {
     const err = document.getElementById("cdError");
     err.textContent = "";
+    openMenu(false);
+    btn.focus();
     try {
-      const r = await SAT.api(box.dataset.url, { body: { date: input.value } });
+      const r = await SAT.api(box.dataset.url, { body: { date: o.dataset.value } });
+      opts.forEach((x) => x.setAttribute("aria-selected", String(x.dataset.value === r.date)));
       setDate(r.date);
     } catch (x) {
       err.textContent = (x.data && x.data.error) || "Could not save the date. Try again.";
     }
-  });
+  }));
   setDate(box.dataset.date);
   setInterval(tick, 1000);
 })();

@@ -27,3 +27,9 @@ def upcoming(today, keep=None):
 def choices(today, keep=None):
     """(iso, '6 March 2027') pairs for a <select>."""
     return [(d.isoformat(), f'{d.day} {d:%B %Y}') for d in upcoming(today, keep)]
+
+
+def options(today, keep=None):
+    """The dashboard date menu: one dict per date, with how far away it is."""
+    return [{'iso': d.isoformat(), 'day': d.day, 'month': f'{d:%B %Y}', 'weekday': f'{d:%A}',
+             'days': (d - today).days} for d in upcoming(today, keep)]

@@ -1,4 +1,4 @@
-{# New Year stickers (original SVG). name: tree | gift | bauble | snowman | cane | year #}
+{# New Year stickers (original SVG). tree | gift | bauble | snowman | cane | mitten fall with the snow; year (with year=new_year_label) is the hero badge. #}
 {% if name == 'tree' %}<svg viewBox="0 0 64 64" aria-hidden="true">
   <rect x="28" y="52" width="8" height="9" rx="1.5" fill="#8A5A2B"/>
   <path d="M32 8 47 27h-7l11 13h-8l12 14H9l12-14h-8l11-13h-7z" fill="#2E9D5B"/>
@@ -43,9 +43,16 @@
   <path d="M38 41c-6-6-14-4-11 1 2 3 8 1 11-1zm0 0c6-6 14-4 11 1-2 3-8 1-11-1z" fill="#2E9D5B"/>
   <circle cx="38" cy="41" r="2.4" fill="#23844B"/>
 </svg>
+{% elif name == 'mitten' %}<svg viewBox="0 0 64 64" aria-hidden="true">
+  <path d="M20 46V20a12 12 0 0 1 24 0v6.5l4.6-5.2a5 5 0 0 1 7.4 6.7L44 41v5z" fill="#2B5BFF"/>
+  <path d="M44 26.5l4.6-5.2a5 5 0 0 1 7.4 6.7L44 41z" fill="#1A3FD6"/>
+  <path d="M24 22l4 4 4-4 4 4 4-4M24 31l4 4 4-4 4 4 4-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+  <rect x="17" y="45" width="30" height="13" rx="5" fill="#fff" stroke="#D5DCEB" stroke-width="1.5"/>
+  <circle cx="23" cy="51.5" r="1.7" fill="#FFC247"/><circle cx="32" cy="51.5" r="1.7" fill="#FFC247"/><circle cx="41" cy="51.5" r="1.7" fill="#FFC247"/>
+</svg>
 {% elif name == 'year' %}<svg viewBox="0 0 84 48" aria-hidden="true">
   <rect x="2" y="6" width="80" height="38" rx="14" fill="#0F1D3A"/>
-  <text x="42" y="33" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="20" letter-spacing="-.5" fill="#FFC247">2027</text>
+  <text x="42" y="33" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-weight="800" font-size="20" letter-spacing="-.5" fill="#FFC247">{{ year }}</text>
   <path d="m10 6 1.4 2.9 3.2.5-2.3 2.2.5 3.2L10 13.3l-2.8 1.5.5-3.2-2.3-2.2 3.2-.5z" fill="#FFC247"/>
   <circle cx="74" cy="13" r="2" fill="#5C84FF"/><circle cx="70" cy="37" r="1.5" fill="#5C84FF"/>
 </svg>

@@ -291,6 +291,18 @@ class DashboardTests(Base):
         self.assertContains(res, '1 of 6 answered')
         self.assertContains(self.client.get('/tests/'), 'In progress')
 
+    def test_score_progress_chart(self):
+        from .services import section_estimate
+        self.assertEqual([section_estimate(*a) for a in ((0, 6), (1, 6), (6, 6), (35, 44), (0, 0))], [200, 300, 800, 680, 200])
+        self.assertContains(self.client.get('/'), 'Your score line starts with your first mock')
+        self.submit({'sample-01': 'C'})                    # 1 of 6 correct -> 300
+        res = self.client.get('/')
+        self.assertEqual(res.context['progress']['head'], {'value': 300, 'out_of': 800, 'math': 300, 'english': None,
+                                                           'change': None, 'change_subject': 'math'})
+        self.assertContains(res, 'id="spPlot"', html=False)
+        self.assertContains(res, '<td>1/6</td><td><b>300</b></td>', html=False)
+        self.assertContains(res, 'id="score-points"', html=False)
+
     def test_review_summary_by_skill(self):
         self.submit({'sample-01': 'C'})
         res = self.client.get('/tests/sample-math/review/')
@@ -311,8 +323,10 @@ class ExamDateTests(Base):
             self.assertEqual(self.user.profile.test_date, date(2027, 3, 6))
             page = self.client.get('/')
             self.assertContains(page, 'data-date="2027-03-06"', html=False)
-            self.assertContains(page, '<option value="2027-05-01">1 May 2027</option>', html=False)
-            self.assertNotContains(page, 'value="2026-12-05"')   # already past
+            self.assertContains(page, 'data-value="2027-05-01" aria-selected="false"', html=False)
+            self.assertContains(page, 'data-value="2027-03-06" aria-selected="true"', html=False)
+            self.assertContains(page, 'in 74 days', html=False)
+            self.assertNotContains(page, 'data-value="2026-12-05"')   # already past
             self.assertNotContains(page, 'type="date"')         # a list of official dates, no calendar
             self.assertEqual(post('2027-03-07').status_code, 400)   # not an SAT date
             self.assertEqual(post('2026-12-05').status_code, 400)   # official but past
@@ -331,6 +345,17 @@ class ExamDateTests(Base):
             values = [v for v, _ in form.fields['test_date'].choices]
             self.assertEqual(values[:3], ['', '2026-12-05', '2027-03-06'])
             self.assertIn('<select', str(form['test_date']))
+
+    def test_snow_on_every_page_but_the_exam_screen(self):
+        from datetime import date
+        from unittest import mock
+        with mock.patch('core.context_processors.timezone.localdate', return_value=date(2026, 12, 22)):
+            for url in ('/', '/tests/', '/practice/', '/results/', '/notes/', '/profile/'):
+                self.assertContains(self.client.get(url), 'id="zcStickers"', html=False, msg_prefix=url)
+            self.assertContains(self.client.get('/'), '>2027</text>', html=False)       # the hero badge
+            self.assertNotContains(self.client.get('/tests/sample-math/take/'), 'zcStickers')
+        with mock.patch('core.context_processors.timezone.localdate', return_value=date(2027, 3, 1)):
+            self.assertNotContains(self.client.get('/'), 'zcStickers')
 
     def test_new_year_season(self):
         from datetime import date

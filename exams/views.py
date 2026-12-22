@@ -34,8 +34,8 @@ def _mock_tests(user):
 
 @login_required
 def home(request):
-    """The student's dashboard: hero, stats, unfinished work, practice progress and recent results."""
-    from attempts.services import student_results
+    """The student's dashboard: hero, stats, score chart + exam countdown, unfinished work, practice and results."""
+    from attempts.services import score_progress, student_results
     from practice.models import PracticeSession
     from practice.services import skill_accuracy
 
@@ -63,7 +63,8 @@ def home(request):
         'profile': profile,
         'greeting': greeting,
         'today': timezone.localdate(),
-        'sat_dates': sat_dates.choices(timezone.localdate(), keep=profile.test_date),
+        'sat_dates': sat_dates.options(timezone.localdate(), keep=profile.test_date),
+        'progress': score_progress(results),
         'accuracy': round(100 * first_try / tried) if tried else 0,
         'tried': tried,
         'first_try': first_try,

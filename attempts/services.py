@@ -358,3 +358,41 @@ def test_status(user, tests):
         g = Grader(s.test).grade(s.answers)
         status[s.test_id] = {'state': 'submitted', 'score': g['score'], 'total': g['total']}
     return status
+
+
+def section_estimate(score, total):
+    """A rough SAT section score (200-800, steps of 10) from the share of correct answers.
+
+    The real SAT scales every form with its own table; this is only a linear estimate so students can see a trend.
+    """
+    return 200 + round(60 * score / total) * 10 if total else 200
+
+
+def score_progress(results):
+    """Chart data for the dashboard from student_results() rows (re-graded): one point per submitted mock, oldest
+    first, plus the headline (latest Math + latest R&W estimate) and the change since the previous mock."""
+    points = []
+    for r in sorted(results, key=lambda r: r['submission'].submitted_at):
+        at = timezone.localtime(r['submission'].submitted_at)
+        points.append({
+            'date': at.date().isoformat(), 'label': f'{at:%b} {at.day}', 'title': r['test'].title,
+            'subject': r['test'].subject, 'score': section_estimate(r['score'], r['total']),
+            'correct': r['score'], 'total': r['total'],
+        })
+    latest = {}
+    change = None
+    for i, p in enumerate(points):
+        latest[p['subject']] = p['score']
+        if i == len(points) - 1:
+            before = [q['score'] for q in points[:i] if q['subject'] == p['subject']]
+            change = p['score'] - before[-1] if before else None
+    head = None
+    if latest:
+        both = 'math' in latest and 'english' in latest
+        head = {
+            'value': sum(latest.values()) if both else next(iter(latest.values())),
+            'out_of': 1600 if both else 800,
+            'math': latest.get('math'), 'english': latest.get('english'),
+            'change': change, 'change_subject': points[-1]['subject'],
+        }
+    return {'points': points, 'head': head, 'subjects': sorted({p['subject'] for p in points})}
