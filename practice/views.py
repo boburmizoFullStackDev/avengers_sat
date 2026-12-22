@@ -210,7 +210,3 @@ def api_note_delete(request, id):
     deleted, _ = VocabNote.objects.filter(user=request.user, pk=id).delete()
     return JsonResponse({'deleted': bool(deleted)})
 
-
-def placeholder(request):  # replaced by the Results page in the next step
-    from django.http import HttpResponse
-    return HttpResponse('Coming soon')

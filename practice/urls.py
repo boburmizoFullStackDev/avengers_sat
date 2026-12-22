@@ -18,5 +18,4 @@ urlpatterns = [
     path('api/practice/sessions/<int:id>/', api_session_delete, name='api_practice_session_delete'),
     path('api/notes/', api_notes, name='api_notes'),
     path('api/notes/<int:id>/', api_note_delete, name='api_note_delete'),
-    path('results/', placeholder, name='results'),
 ]

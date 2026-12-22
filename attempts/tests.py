@@ -257,3 +257,19 @@ class ContentKeepsSubmittedQuestions(Base):
         self.assertIsNone(q.module)
         self.assertEqual(services.result_view(Submission.objects.get())['total'], 5)
         self.assertEqual(import_folder(folder)['kept'], 1)  # still idempotent
+
+
+class ResultsPageTests(Base):
+    def test_results_and_profile(self):
+        from practice.models import PracticeSession
+
+        other = User.objects.create_user('bek', password='x')
+        services.submit(other, self.test, {'answers': ALL_RIGHT})
+        self.submit({'sample-01': 'C'})
+        PracticeSession.objects.create(user=self.user, subject='math', title='My algebra', question_ids=['x'])
+        res = self.client.get('/results/')
+        self.assertContains(res, 'Sample Math Test')
+        self.assertContains(res, '<strong>1</strong>/6', html=False)
+        self.assertContains(res, '2 <span class="text-muted small">of 2</span>', html=False)
+        self.assertContains(res, 'My algebra')
+        self.assertContains(self.client.get('/profile/'), 'Sample Math Test')

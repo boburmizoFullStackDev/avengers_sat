@@ -87,7 +87,14 @@ def password_change(request):
 
 @login_required
 def profile(request):
-    return render(request, 'accounts/profile.html', {'profile': request.user.profile})
+    from attempts.services import student_results
+    from practice.services import skill_accuracy
+
+    return render(request, 'accounts/profile.html', {
+        'profile': request.user.profile,
+        'results': student_results(request.user)[:5],
+        'skills': skill_accuracy(request.user),
+    })
 
 
 @login_required

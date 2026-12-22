@@ -82,6 +82,18 @@ def test_review(request, slug):
     })
 
 
+@login_required
+def results(request):
+    from practice.models import PracticeSession
+    from practice.services import skill_accuracy
+
+    return render(request, 'attempts/results.html', {
+        'results': services.student_results(request.user),
+        'sessions': PracticeSession.objects.filter(user=request.user),
+        'skills': skill_accuracy(request.user),
+    })
+
+
 # ---------- JSON endpoints ----------
 
 @_api_login_required
