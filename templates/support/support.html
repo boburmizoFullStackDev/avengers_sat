@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Support{% endblock %}
+{% block page_title %}Support{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 640px">
+    <div class="card-body p-4">
+        <h1 class="h5">Message support</h1>
+        <p class="text-muted">Found a mistake in a question, forgot your password, or have an idea? Write to us.
+            {% if not user.is_authenticated %}Leave your Telegram or phone so we can answer.{% endif %}</p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="page" value="support">
+            <div class="mb-3">
+                <label class="form-label" for="cat">What is it about?</label>
+                <select class="form-select" name="category" id="cat">
+                    <option value="bug">Something is broken</option>
+                    <option value="question">A question</option>
+                    <option value="idea">An idea</option>
+                    <option value="other">Other</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="msg">Message</label>
+                <textarea class="form-control" name="message" id="msg" rows="5" maxlength="2000" required></textarea>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="contact">How can we reach you?{% if not user.is_authenticated %} <span class="text-danger">*</span>{% endif %}</label>
+                <input class="form-control" name="contact" id="contact" maxlength="200" placeholder="Telegram @username or phone"
+                       {% if not user.is_authenticated %}required{% endif %}>
+            </div>
+            <button class="btn btn-primary">Send</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
