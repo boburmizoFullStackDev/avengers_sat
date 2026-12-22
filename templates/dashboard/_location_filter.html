@@ -1,0 +1,14 @@
+<div class="col-sm-6 col-lg-3">
+    <select class="form-select form-select-sm" name="country" onchange="this.form.region && (this.form.region.value=''); this.form.submit()" aria-label="Country">
+        <option value="">All countries</option>
+        {% for code, name in countries %}<option value="{{ code }}" {% if params.country == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+</div>
+{% if regions %}
+<div class="col-sm-6 col-lg-3">
+    <select class="form-select form-select-sm" name="region" onchange="this.form.submit()" aria-label="Region">
+        <option value="">All regions</option>
+        {% for code, name in regions %}<option value="{{ code }}" {% if params.region == code %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+</div>
+{% endif %}

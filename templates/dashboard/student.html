@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}{{ profile.display_name }}{% endblock %}
+{% block page_title %}Student{% endblock %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card mb-4">
+            <div class="card-body text-center">
+                <img src="{{ profile.image_url }}" class="avatar-lg mb-3" alt="">
+                <h1 class="h5 mb-0">{{ profile.display_name }}</h1>
+                <div class="text-muted">@{{ student.username }}</div>
+                {% if student.is_staff %}<span class="badge text-bg-dark mt-2">staff</span>{% endif %}
+            </div>
+            <ul class="list-group list-group-flush small">
+                <li class="list-group-item"><i class="bi bi-envelope"></i> {{ student.email|default:'—' }}</li>
+                <li class="list-group-item"><i class="bi bi-telephone"></i> {{ profile.phone|default:'—' }}</li>
+                <li class="list-group-item"><i class="bi bi-telegram"></i> {{ profile.telegram|default:'—' }}</li>
+                <li class="list-group-item"><i class="bi bi-geo-alt"></i> {{ profile.location|default:'—' }}</li>
+                <li class="list-group-item"><i class="bi bi-building"></i> {{ profile.school|default:'—' }}</li>
+                <li class="list-group-item"><i class="bi bi-book"></i> {{ profile.subject_labels|join:', ' }}</li>
+                <li class="list-group-item"><i class="bi bi-bullseye"></i> Target {{ profile.target_score|default:'—' }} · SAT {{ profile.test_date|date:'j M Y'|default:'—' }}</li>
+                <li class="list-group-item"><i class="bi bi-calendar"></i> Joined {{ student.date_joined|date:'j M Y' }} · last login {{ student.last_login|date:'j M Y'|default:'never' }}</li>
+            </ul>
+            {% if profile.bio %}<div class="card-body small">{{ profile.bio|linebreaksbr }}</div>{% endif %}
+        </div>
+        {% if can_set_password %}
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">Set a new password</div>
+            <form method="post" action="{% url 'dashboard_student_password' student.pk %}" class="card-body">
+                {% csrf_token %}
+                <input type="password" class="form-control mb-2" name="new_password1" placeholder="New password" autocomplete="new-password" required aria-label="New password">
+                <input type="password" class="form-control mb-2" name="new_password2" placeholder="Repeat it" autocomplete="new-password" required aria-label="Repeat new password">
+                <button class="btn btn-outline-danger btn-sm">Set password</button>
+                <div class="form-text">For a student who forgot their password. Give it to them in person or by Telegram.</div>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+    <div class="col-lg-8">
+        <div class="card mb-4">
+            <div class="card-header bg-white fw-semibold">Tests</div>
+            <div class="card-body">{% include 'attempts/_results_table.html' %}</div>
+        </div>
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">Practice accuracy by skill (first try)</div>
+            <div class="card-body">{% include 'attempts/_skills_table.html' %}</div>
+        </div>
+    </div>
+</div>
+{% endblock %}

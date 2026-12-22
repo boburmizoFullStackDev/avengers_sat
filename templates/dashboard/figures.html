@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Figures{% endblock %}
+{% block page_title %}All figures ({{ count }}){% endblock %}
+{% block content %}
+<p class="text-muted small">Every figure in the database, as students see it. Check each one against its question.</p>
+<div class="row g-3">
+    {% for item in items %}
+        {% for label, html in item.figures %}
+        <div class="col-md-6 col-xl-4">
+            <div class="card h-100">
+                <div class="card-header bg-white small d-flex justify-content-between">
+                    <span><strong>{{ item.question.qid }}</strong> · {{ label }}</span>
+                    <a href="{% url 'admin:exams_question_change' item.question.pk %}" class="text-muted">{{ item.question.test.slug }}</a>
+                </div>
+                <div class="card-body">
+                    {{ html }}
+                    {% if forloop.first %}<div class="small text-muted mt-2 q-text">{{ item.question.text|truncatechars:160 }}</div>{% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% empty %}
+    <div class="col-12"><div class="alert alert-info">No figures yet.</div></div>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}Support inbox{% endblock %}
+{% block page_title %}Support inbox{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div class="btn-group btn-group-sm">
+        <a href="?" class="btn btn-outline-secondary {% if not show %}active{% endif %}">All</a>
+        <a href="?show=unread" class="btn btn-outline-secondary {% if show == 'unread' %}active{% endif %}">Unread ({{ unread }})</a>
+    </div>
+    {% if unread %}
+    <form method="post" action="{% url 'dashboard_support_read' %}">
+        {% csrf_token %}<input type="hidden" name="all" value="1"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-check2-all"></i> Mark all as read</button>
+    </form>
+    {% endif %}
+</div>
+{% for f in page %}
+<div class="card mb-2 {% if not f.is_read %}border-danger{% endif %}">
+    <div class="card-body py-2">
+        <div class="d-flex justify-content-between small text-muted mb-1 flex-wrap gap-2">
+            <span>
+                <span class="badge text-bg-light border">{{ f.get_category_display }}</span>
+                {% if f.user %}<a href="{% url 'dashboard_student' f.user.pk %}">{{ f.user.profile.display_name }}</a> @{{ f.user.username }}{% else %}Guest{% endif %}
+                · {{ f.contact|default:'no contact' }} · {{ f.page|default:'' }}
+            </span>
+            <span>{{ f.created_at|date:'j M Y, H:i' }}</span>
+        </div>
+        <div style="white-space: pre-wrap">{{ f.message }}</div>
+        <form method="post" action="{% url 'dashboard_support_read' %}" class="mt-1">
+            {% csrf_token %}<input type="hidden" name="ids" value="{{ f.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <input type="hidden" name="read" value="{% if f.is_read %}0{% else %}1{% endif %}">
+            <button class="btn btn-sm btn-link p-0">{% if f.is_read %}Mark as unread{% else %}Mark as read{% endif %}</button>
+        </form>
+    </div>
+</div>
+{% empty %}
+<div class="alert alert-info">No messages.</div>
+{% endfor %}
+{% if page.has_other_pages %}
+<nav class="d-flex gap-2 align-items-center mt-3">
+    {% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?show={{ show }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+    <span class="small text-muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?show={{ show }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

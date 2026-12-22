@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+{% block title %}Statistics{% endblock %}
+{% block page_title %}Statistics{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div class="btn-group btn-group-sm">
+        {% for d in period_options %}<a href="?days={{ d }}" class="btn btn-outline-secondary {% if stats.days == d %}active{% endif %}">{{ d }} days</a>{% endfor %}
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'dashboard_support' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-inbox"></i> Support inbox{% if unread %} <span class="badge text-bg-danger">{{ unread }}</span>{% endif %}</a>
+        <form method="post" action="{% url 'dashboard_digest_send' %}" onsubmit="return confirm('Send today\'s report to Telegram now?')">
+            {% csrf_token %}<button class="btn btn-sm btn-primary"><i class="bi bi-telegram"></i> Send today's report now</button>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">Students</div><div class="stat">{{ stats.total }}</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">Active today</div><div class="stat">{{ stats.active_day }}</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">Active this week</div><div class="stat">{{ stats.active_week }}</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100"><div class="card-body"><div class="small text-muted">Active this month</div><div class="stat">{{ stats.active_month }}</div></div></div></div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold">Sign-ups by day (last {{ stats.days }} days)</div>
+            <div class="card-body">
+                {% for s in stats.signups %}
+                <div class="d-flex align-items-center gap-2 small mb-1">
+                    <span style="width: 80px" class="text-muted">{{ s.day|date:'j M' }}</span>
+                    <div class="progress flex-grow-1" style="height: 10px" role="progressbar" aria-label="{{ s.day }}">
+                        <div class="progress-bar" style="width: {% widthratio s.n stats.signup_max 100 %}%; background: var(--brand)"></div>
+                    </div>
+                    <span style="width: 28px" class="text-end">{{ s.n }}</span>
+                </div>
+                {% empty %}<div class="text-muted small">No sign-ups in this period.</div>{% endfor %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card mb-4">
+            <div class="card-header bg-white fw-semibold">Students by subject</div>
+            <ul class="list-group list-group-flush">{% for label, n in stats.by_subject %}<li class="list-group-item d-flex justify-content-between"><span>{{ label }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul>
+        </div>
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">Submissions per test</div>
+            <ul class="list-group list-group-flush">
+                {% for s in stats.submissions %}<li class="list-group-item d-flex justify-content-between"><a href="{% url 'dashboard_test' s.test__slug %}">{{ s.test__title }}</a><strong>{{ s.n }}</strong></li>
+                {% empty %}<li class="list-group-item text-muted small">No submissions yet.</li>{% endfor %}
+            </ul>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold">Students by country</div>
+            <ul class="list-group list-group-flush">
+                {% for name, n in stats.by_country %}<li class="list-group-item d-flex justify-content-between"><span>{{ name }}</span><strong>{{ n }}</strong></li>
+                {% empty %}<li class="list-group-item text-muted small">No students yet.</li>{% endfor %}
+            </ul>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold">Students by region</div>
+            <ul class="list-group list-group-flush">
+                {% for name, country, n in stats.by_region %}<li class="list-group-item d-flex justify-content-between"><span>{{ name }} <span class="text-muted small">{{ country }}</span></span><strong>{{ n }}</strong></li>
+                {% empty %}<li class="list-group-item text-muted small">No students yet.</li>{% endfor %}
+            </ul>
+        </div>
+    </div>
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">Practice: right on the first try, by skill (all students)</div>
+            <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Skill</th><th>Subject</th><th>Students</th><th>Questions tried</th><th style="width: 35%">First try</th></tr></thead>
+                <tbody>
+                {% for s in stats.skills %}
+                <tr><td>{{ s.skill }}</td><td>{% if s.subject == 'math' %}Math{% else %}R&amp;W{% endif %}</td><td>{{ s.students }}</td><td>{{ s.n }}</td>
+                    <td><div class="d-flex align-items-center gap-2"><div class="progress flex-grow-1" style="height: 8px" role="progressbar" aria-label="{{ s.skill }}"><div class="progress-bar {% if s.pct >= 70 %}bg-success{% elif s.pct >= 40 %}bg-warning{% else %}bg-danger{% endif %}" style="width: {{ s.pct }}%"></div></div><span class="small">{{ s.pct }}%</span></div></td></tr>
+                {% empty %}<tr><td colspan="5" class="text-muted small">No practice yet.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

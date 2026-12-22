@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% load tags %}
+{% block title %}{{ test.title }}: results{% endblock %}
+{% block page_title %}Results{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-body">
+        <form method="get" class="row g-2 mb-3 align-items-center">
+            <div class="col-sm-6 col-lg-4">
+                <select class="form-select form-select-sm" onchange="location.href='/dashboard/test/' + this.value + '/'" aria-label="Test">
+                    {% for t in tests %}<option value="{{ t.slug }}" {% if t.pk == test.pk %}selected{% endif %}>{{ t.title }} ({{ t.subject_label }})</option>{% endfor %}
+                </select>
+            </div>
+            {% include 'dashboard/_location_filter.html' %}
+            <div class="col-auto ms-auto">
+                <a class="btn btn-sm btn-outline-primary" href="?{{ query }}{% if query %}&{% endif %}format=csv"><i class="bi bi-download"></i> Export CSV</a>
+            </div>
+        </form>
+        <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Rank</th><th>Student</th><th>Location</th><th>Score</th><th>Time</th><th>Submitted</th><th></th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+            <tr>
+                <td><strong>{{ r.rank }}</strong></td>
+                <td><a href="{% url 'dashboard_student' r.user.pk %}">{{ r.user.profile.display_name }}</a> <span class="text-muted small">@{{ r.user.username }}</span></td>
+                <td class="small">{{ r.user.profile.location|default:'—' }}</td>
+                <td><strong>{{ r.score }}</strong>/{{ r.total }} <span class="small text-muted">({{ r.score|percent:r.total }}%)</span>
+                    {% for section, route in r.routes.items %}<span class="badge text-bg-light border">{{ section }} {{ route }}</span>{% endfor %}</td>
+                <td>{{ r.submission.duration_sec|duration }}{% if r.submission.overtime %} <span class="badge text-bg-danger">overtime</span>{% endif %}{% if r.submission.auto_submitted %} <span class="badge text-bg-secondary">auto</span>{% endif %}</td>
+                <td class="small text-muted">{{ r.submission.submitted_at|date:'j M Y, H:i' }}</td>
+                <td class="text-end"><a href="{% url 'dashboard_student_review' r.user.pk test.slug %}" class="small">Review</a></td>
+            </tr>
+            {% empty %}<tr><td colspan="7" class="text-muted small">No submissions{% if params.country %} from this place{% endif %}.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

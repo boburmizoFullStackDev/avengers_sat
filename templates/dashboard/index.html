@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block content %}
+<div class="card mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Results by test</span>
+        <div class="btn-group btn-group-sm">
+            <a href="?" class="btn btn-outline-secondary {% if not params.subject %}active{% endif %}">All</a>
+            {% for key, label in subjects %}<a href="?subject={{ key }}" class="btn btn-outline-secondary {% if params.subject == key %}active{% endif %}">{{ label }}</a>{% endfor %}
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Test</th><th>Subject</th><th>Submissions</th><th></th></tr></thead>
+            <tbody>
+            {% for t in tests %}
+            <tr>
+                <td><a href="{% url 'dashboard_test' t.slug %}">{{ t.title }}</a>{% if not t.is_active %} <span class="badge text-bg-secondary">inactive</span>{% endif %}</td>
+                <td>{{ t.subject_label }}</td>
+                <td>{{ t.n }}</td>
+                <td class="text-end"><a href="{% url 'dashboard_test' t.slug %}?format=csv" class="small"><i class="bi bi-download"></i> CSV</a></td>
+            </tr>
+            {% empty %}<tr><td colspan="4" class="text-muted small">No tests.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold">Students ({{ page.paginator.count }})</div>
+    <div class="card-body">
+        <form method="get" class="row g-2 mb-3">
+            <div class="col-sm-6 col-lg-3"><input class="form-control form-control-sm" name="q" value="{{ params.q }}" placeholder="Name, username, email, school" aria-label="Search"></div>
+            <div class="col-sm-6 col-lg-2">
+                <select class="form-select form-select-sm" name="subject" onchange="this.form.submit()" aria-label="Subject">
+                    <option value="">All subjects</option>
+                    {% for key, label in subjects %}<option value="{{ key }}" {% if params.subject == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            {% include 'dashboard/_location_filter.html' %}
+            <div class="col-auto"><button class="btn btn-sm btn-outline-secondary">Filter</button></div>
+        </form>
+        <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Student</th><th>Location</th><th>Subjects</th><th>Tests</th><th>Practice</th><th>Joined</th></tr></thead>
+            <tbody>
+            {% for s in page %}
+            <tr>
+                <td><a href="{% url 'dashboard_student' s.pk %}">{{ s.profile.display_name }}</a> <span class="text-muted small">@{{ s.username }}</span></td>
+                <td class="small">{{ s.profile.location|default:'—' }}</td>
+                <td class="small">{{ s.profile.subject_labels|join:', ' }}</td>
+                <td>{{ s.n_sub }}</td>
+                <td>{{ s.n_practice }}</td>
+                <td class="small text-muted">{{ s.date_joined|date:'j M Y' }}</td>
+            </tr>
+            {% empty %}<tr><td colspan="6" class="text-muted small">No students match.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% if page.has_other_pages %}
+        <nav class="d-flex gap-2 align-items-center">
+            {% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{{ query }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+            <span class="small text-muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+            {% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{{ query }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+        </nav>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

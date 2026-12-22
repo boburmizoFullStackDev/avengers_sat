@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% load tags %}
+{% block title %}{{ student.profile.display_name }} · {{ test.title }}{% endblock %}
+{% block page_title %}Review{% endblock %}
+{% block content %}
+<div class="card mb-3">
+    <div class="card-body d-flex flex-wrap gap-4 align-items-center">
+        <div><div class="small text-muted">Student</div><a href="{% url 'dashboard_student' student.pk %}" class="fw-semibold">{{ student.profile.display_name }}</a></div>
+        <div><div class="small text-muted">Test</div><a href="{% url 'dashboard_test' test.slug %}" class="fw-semibold">{{ test.title }}</a></div>
+        <div><div class="small text-muted">Score</div><span class="fw-semibold">{{ result.score }}/{{ result.total }}</span></div>
+        <div><div class="small text-muted">Time</div><span class="fw-semibold">{{ submission.duration_sec|duration }}</span>{% if submission.overtime %} <span class="badge text-bg-danger">overtime</span>{% endif %}</div>
+        <div><div class="small text-muted">Rank</div><span class="fw-semibold">{{ rank }} of {{ of }}</span></div>
+        <div><div class="small text-muted">Submitted</div><span class="fw-semibold">{{ submission.submitted_at|date:'j M Y, H:i' }}</span></div>
+    </div>
+</div>
+{% include 'attempts/_review_items.html' %}
+{% endblock %}
