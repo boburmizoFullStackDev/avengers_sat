@@ -1,3 +1,259 @@
-from django.test import TestCase
+import json
+from datetime import timedelta
 
-# Create your tests here.
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.utils import timezone
+
+from exams.content import import_folder
+from exams.models import AnswerKey, Question, Test
+from exams.tests import build_adaptive_test
+
+from . import services
+from .models import Submission, TestProgress
+
+SAMPLE = settings.CONTENT_DIR / '_sample'
+SECRET_FIELDS = {'answer', 'solution', 'why', 'mistakes', 'desmos_steps', 'key', 'tolerance', 'show'}
+SAMPLE_SECRETS = ['halfway between them', 'Pythagorean theorem', 'forgot to add the starting value',
+                  'Open circle: $2$ is not included', 'Click the intersection point', '7/2 or 3.5']
+
+
+def ms(dt=None):
+    return int((dt or timezone.now()).timestamp() * 1000)
+
+
+class Base(TestCase):
+    def setUp(self):
+        import_folder(SAMPLE)
+        self.test = Test.objects.get(slug='sample-math')
+        self.user = User.objects.create_user('ali', 'ali@example.com', 'pw-12345-long')
+        self.client.force_login(self.user)
+
+    def put_progress(self, **state):
+        state.setdefault('test', 'sample-math')
+        return self.client.put('/api/progress/', json.dumps({'items': [state]}), content_type='application/json')
+
+    def submit(self, answers, slug='sample-math', **extra):
+        body = {'answers': answers, **extra}
+        return self.client.post(f'/api/tests/{slug}/submit/', json.dumps(body), content_type='application/json')
+
+
+ALL_RIGHT = {'sample-01': 'C', 'sample-02': '35', 'sample-03': 'A', 'sample-04': '10', 'sample-05': 'A', 'sample-06': '7/2'}
+
+
+class AnswerKeyLeakTests(Base):
+    """Answer keys never reach the browser before the student submits."""
+
+    def find_secret_keys(self, obj, path='$'):
+        found = []
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if k in SECRET_FIELDS:
+                    found.append(f'{path}.{k}')
+                found += self.find_secret_keys(v, f'{path}.{k}')
+        elif isinstance(obj, list):
+            for i, v in enumerate(obj):
+                found += self.find_secret_keys(v, f'{path}[{i}]')
+        return found
+
+    def assert_no_secrets(self, body):
+        for s in SAMPLE_SECRETS:
+            self.assertNotIn(s, body)
+        for k in AnswerKey.objects.all():
+            for text in [k.solution, *(k.why or {}).values(), *[m['why'] for m in k.mistakes or []]]:
+                if text:
+                    self.assertNotIn(text[:40], body)
+                    self.assertNotIn(json.dumps(text)[1:41], body)
+
+    def test_nothing_leaks_before_submitting(self):
+        pages = ['/', '/tests/sample-math/', '/tests/sample-math/take/']
+        for url in pages:
+            res = self.client.get(url, follow=True)
+            self.assertEqual(res.status_code, 200, url)
+            self.assert_no_secrets(res.content.decode())
+        take = self.client.get('/tests/sample-math/take/').content.decode()
+        bundle = json.loads(take.split('id="test-bundle" type="application/json">')[1].split('</script>')[0])
+        self.assertEqual(self.find_secret_keys(bundle), [])
+        self.assertNotIn('data-answer', take)
+        self.assertNotIn('data-correct', take)
+
+        self.put_progress(answers={'sample-01': 'C'}, savedAt=ms(), startedAt=ms())
+        res = self.client.get('/api/progress/')
+        self.assertEqual(self.find_secret_keys(res.json()['items']['sample-math']), [])
+        self.assert_no_secrets(res.content.decode())
+        self.assertEqual(self.client.get('/tests/sample-math/review/').status_code, 404)
+
+    def test_submit_response_has_no_review_and_review_page_has_keys(self):
+        res = self.submit({'sample-01': 'B'})
+        self.assertEqual(self.find_secret_keys(res.json()), [])
+        self.assert_no_secrets(res.content.decode())
+        review = self.client.get('/tests/sample-math/review/').content.decode()
+        self.assertIn('halfway between them', review)
+        self.assertIn('Pythagorean theorem', review)
+
+    def test_route_returns_only_easy_or_hard(self):
+        test = build_adaptive_test(m1_size=4)
+        test.kind = 'mock'
+        test.save()
+        take = self.client.get(f'/tests/{test.slug}/take/').content.decode()
+        bundle = json.loads(take.split('id="test-bundle" type="application/json">')[1].split('</script>')[0])
+        self.assertEqual(self.find_secret_keys(bundle), [])
+        res = self.client.post(f'/api/tests/{test.slug}/route/', json.dumps(
+            {'section': 'math', 'answers': {'m1-0': 'A', 'm1-1': 'A', 'm1-2': 'A'}}), content_type='application/json')
+        self.assertEqual(res.json(), {'route': 'hard'})
+
+
+class SubmissionTests(Base):
+    def test_one_submission_per_student_per_test(self):
+        r1 = self.submit(ALL_RIGHT).json()
+        self.assertEqual((r1['score'], r1['total'], r1['created']), (6, 6, True))
+        r2 = self.submit({}).json()
+        self.assertEqual((r2['score'], r2['created']), (6, False))
+        self.assertEqual(Submission.objects.filter(user=self.user, test=self.test).count(), 1)
+
+    def test_submit_removes_progress_and_blocks_new_saves(self):
+        self.put_progress(answers={'sample-01': 'C'}, savedAt=ms(), startedAt=ms())
+        self.submit({'sample-01': 'C'})
+        self.assertFalse(TestProgress.objects.exists())
+        res = self.put_progress(answers={'sample-01': 'A'}, savedAt=ms() + 1000)
+        self.assertEqual(res.json()['results']['sample-math']['status'], 'submitted')
+        self.assertFalse(TestProgress.objects.exists())
+
+    def test_only_known_answers_are_kept(self):
+        self.submit({'sample-01': 'C', 'nope': 'A', 'sample-02': '12345678901234'})
+        s = Submission.objects.get()
+        self.assertEqual(set(s.answers), {'sample-01', 'sample-02'})
+        self.assertEqual(len(s.answers['sample-02']), 10)
+
+    def test_scores_are_regraded_from_current_key(self):
+        self.submit({**ALL_RIGHT, 'sample-01': 'B'})
+        self.assertEqual(services.result_view(Submission.objects.get())['score'], 5)
+        AnswerKey.objects.filter(question__qid='sample-01').update(answer='B')  # the key was wrong
+        self.assertEqual(services.result_view(Submission.objects.get())['score'], 6)
+        self.assertEqual(Submission.objects.get().score, 5)  # stored score is only history
+
+    def test_overtime_and_duration(self):
+        started = timezone.now() - timedelta(minutes=25)
+        self.put_progress(savedAt=ms(), startedAt=ms(started))
+        self.submit({})
+        s = Submission.objects.get()
+        self.assertTrue(s.overtime)
+        self.assertAlmostEqual(s.duration_sec, 25 * 60, delta=5)
+
+    def test_untimed_uses_active_time(self):
+        self.test.minutes = None
+        self.test.save()
+        self.put_progress(savedAt=ms(), startedAt=ms(timezone.now() - timedelta(hours=2)))
+        self.submit({}, activeSec=600)
+        s = Submission.objects.get()
+        self.assertEqual(s.duration_sec, 600)
+        self.assertFalse(s.overtime)
+
+    def test_module_timed(self):
+        self.test.minutes = None
+        self.test.save()
+        self.test.modules.update(minutes=10)
+        self.put_progress(savedAt=ms(), startedAt=ms(timezone.now() - timedelta(minutes=30)))
+        self.submit({}, moduleSec=[300, 900])  # second module 15 min > 10 + 1
+        s = Submission.objects.get()
+        self.assertEqual(s.module_sec, [300, 660])
+        self.assertTrue(s.overtime)
+
+    def test_expired_timed_test_is_submitted_automatically(self):
+        self.put_progress(answers={'sample-01': 'C'}, savedAt=ms(), startedAt=ms())
+        TestProgress.objects.update(started_at=timezone.now() - timedelta(minutes=30))
+        res = self.client.get('/')
+        self.assertEqual(res.status_code, 200)
+        s = Submission.objects.get()
+        self.assertTrue(s.auto_submitted)
+        self.assertEqual(s.answers, {'sample-01': 'C'})
+        self.assertContains(res, 'Submitted · 1/6')
+
+    def test_review_page(self):
+        self.submit({**ALL_RIGHT, 'sample-02': '30'})
+        res = self.client.get('/tests/sample-math/review/')
+        self.assertContains(res, '5 / 6')
+        self.assertContains(res, 'you used the slope but forgot')  # the student's own mistake explained
+        self.assertContains(res, 'Solve it with Desmos')
+
+
+class ProgressTests(Base):
+    def test_newer_save_wins(self):
+        t0 = ms()
+        r = self.put_progress(answers={'sample-01': 'A'}, savedAt=t0 + 2000, startedAt=t0)
+        self.assertEqual(r.json()['results']['sample-math']['status'], 'saved')
+        r = self.put_progress(answers={'sample-01': 'B'}, savedAt=t0 + 1000, startedAt=t0)  # older copy
+        result = r.json()['results']['sample-math']
+        self.assertEqual(result['status'], 'stale')
+        self.assertEqual(result['state']['answers'], {'sample-01': 'A'})
+        self.put_progress(answers={'sample-01': 'D'}, savedAt=t0 + 3000, startedAt=t0)
+        self.assertEqual(TestProgress.objects.get().answers, {'sample-01': 'D'})
+
+    def test_progress_is_read_back_for_another_device(self):
+        self.put_progress(answers={'sample-04': '10'}, marks={'sample-04': True}, module=1, savedAt=ms(), startedAt=ms())
+        items = self.client.get('/api/progress/').json()['items']
+        self.assertEqual(items['sample-math']['answers'], {'sample-04': '10'})
+        self.assertEqual(items['sample-math']['module'], 1)
+        take = self.client.get('/tests/sample-math/take/').content.decode()
+        self.assertIn('"sample-04": "10"', take)
+
+    def test_started_at_never_moves(self):
+        t0 = timezone.now() - timedelta(minutes=5)
+        self.put_progress(savedAt=ms(), startedAt=ms(t0))
+        self.put_progress(savedAt=ms() + 10, startedAt=ms())
+        self.assertAlmostEqual(TestProgress.objects.get().started_at.timestamp(), t0.timestamp(), delta=1)
+
+    def test_api_requires_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get('/api/progress/').status_code, 401)
+        self.assertEqual(self.submit({}).status_code, 401)
+
+
+class AdaptiveSubmitTests(Base):
+    def test_grading_uses_only_taken_modules(self):
+        test = build_adaptive_test(m1_size=4)
+        test.kind = 'mock'
+        test.save()
+        answers = {'m1-0': 'A', 'm1-1': 'A', 'm1-2': 'A', 'm1-3': 'A', 'hard-0': 'A', 'easy-0': 'A'}
+        res = self.submit(answers, slug=test.slug).json()
+        self.assertEqual((res['score'], res['total']), (5, 6))  # 4 in Module 1 + 1 of 2 in the hard module
+        self.assertEqual(Submission.objects.get(test=test).route, {'math': 'hard'})
+
+
+class RankingTests(Base):
+    def test_rank_order_and_shared_ranks(self):
+        users = [User.objects.create_user(f'u{i}', password='x') for i in range(4)]
+        scores = [ALL_RIGHT, ALL_RIGHT, {'sample-01': 'C'}, {}]
+        durations = [500, 300, 100, 50]
+        for u, a, d in zip(users, scores, durations):
+            s, _ = services.submit(u, self.test, {'answers': a})
+            Submission.objects.filter(pk=s.pk).update(duration_sec=d)
+        rows = services.rank_table(self.test)
+        self.assertEqual([r['user'].username for r in rows], ['u1', 'u0', 'u2', 'u3'])
+        self.assertEqual([r['rank'] for r in rows], [1, 1, 3, 4])
+
+
+class ContentKeepsSubmittedQuestions(Base):
+    def test_question_with_submissions_is_not_deleted(self):
+        import shutil
+        import tempfile
+        from pathlib import Path
+
+        services.submit(self.user, self.test, {'answers': ALL_RIGHT})
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        folder = tmp / '_sample'
+        shutil.copytree(SAMPLE, folder)
+        qs = json.loads((folder / 'questions.json').read_text(encoding='utf-8'))
+        key = json.loads((folder / 'key.json').read_text(encoding='utf-8'))
+        qs = [q for q in qs if q['qid'] != 'sample-06']
+        key.pop('sample-06')
+        (folder / 'questions.json').write_text(json.dumps(qs), encoding='utf-8')
+        (folder / 'key.json').write_text(json.dumps(key), encoding='utf-8')
+        report = import_folder(folder)
+        self.assertEqual((report['deleted'], report['kept']), (0, 1))
+        q = Question.objects.get(qid='sample-06')
+        self.assertIsNone(q.module)
+        self.assertEqual(services.result_view(Submission.objects.get())['total'], 5)
+        self.assertEqual(import_folder(folder)['kept'], 1)  # still idempotent

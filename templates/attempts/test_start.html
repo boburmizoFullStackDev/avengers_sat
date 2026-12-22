@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}{{ test.title }}{% endblock %}
+{% block page_title %}{{ test.title }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 720px">
+    <div class="card-body p-4">
+        <span class="badge text-bg-light border mb-2">{{ test.subject_label }}</span>
+        <h1 class="h4">{{ test.title }}</h1>
+        {% if test.description %}<p class="text-muted">{{ test.description }}</p>{% endif %}
+        <ul class="list-unstyled my-4">
+            <li class="mb-2"><i class="bi bi-question-circle text-brand"></i> {{ test.question_count }} questions</li>
+            <li class="mb-2"><i class="bi bi-clock text-brand"></i>
+                {% if test.minutes %}{{ test.minutes }} minutes for the whole test. When time is up, the test is submitted automatically.
+                {% elif test.is_module_timed %}Each module has its own time limit. When a module's time is up, the next one starts.
+                {% else %}No time limit. Only the time you actively work is counted.{% endif %}
+            </li>
+            {% if modules|length > 1 %}
+            <li class="mb-2"><i class="bi bi-layers text-brand"></i> {{ modules|length }} modules. You can't go back to a module after you leave it.</li>
+            {% endif %}
+            {% if test.is_adaptive %}
+            <li class="mb-2"><i class="bi bi-shuffle text-brand"></i> Adaptive: how well you do in Module 1 decides whether Module 2 is easier or harder.</li>
+            {% endif %}
+            <li class="mb-2"><i class="bi bi-cloud-check text-brand"></i> Your answers are saved as you go, so you can continue on another device.</li>
+            <li class="mb-2"><i class="bi bi-1-circle text-brand"></i> You can submit this test only once.</li>
+            {% if test.show_review %}<li class="mb-2"><i class="bi bi-lightbulb text-brand"></i> After submitting you'll see the answers and explanations.</li>{% endif %}
+        </ul>
+        <a href="{% url 'test_take' test.slug %}" class="btn btn-primary btn-lg">Start the test</a>
+        <a href="{% url 'home' %}" class="btn btn-link">Back</a>
+    </div>
+</div>
+{% endblock %}

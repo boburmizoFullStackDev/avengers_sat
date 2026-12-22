@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ test.title }}{% endblock %}
+{% block body_class %}test-body{% endblock %}
+{% block page_title %}{{ test.title }}{% endblock %}
+{% block content %}
+<div class="test-shell" id="testApp">
+    <div class="test-head">
+        <div>
+            <div class="fw-semibold" id="moduleName">&nbsp;</div>
+            <div class="save-state" id="saveState">Loading…</div>
+        </div>
+        <div class="text-center">
+            <div class="test-timer" id="timer">--:--</div>
+            <button class="btn btn-link btn-sm p-0 text-secondary" id="timerToggle" type="button">Hide</button>
+        </div>
+        <div class="d-flex gap-2">
+            {% if test.subject == 'math' %}
+            <button class="btn btn-sm btn-outline-secondary" id="desmosToggle" type="button"><i class="bi bi-calculator"></i> Calculator</button>
+            {% endif %}
+            <button class="btn btn-sm btn-outline-warning" id="markBtn" type="button"><i class="bi bi-bookmark"></i> Mark for review</button>
+        </div>
+    </div>
+    <div class="test-main">
+        <div class="test-desmos" id="desmosPanel"></div>
+        <div class="test-question">
+            <div class="q-card" id="questionArea"></div>
+        </div>
+    </div>
+    <div class="test-foot">
+        <button class="btn btn-outline-secondary" id="prevBtn" type="button"><i class="bi bi-arrow-left"></i> Back</button>
+        <div class="navigator" id="navigator"></div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary" id="nextBtn" type="button">Next <i class="bi bi-arrow-right"></i></button>
+            <button class="btn btn-primary d-none" id="moduleBtn" type="button">Next module</button>
+            <button class="btn btn-primary d-none" id="submitBtn" type="button">Submit</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title" id="confirmTitle"></h5></div>
+            <div class="modal-body" id="confirmBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep working</button>
+                <button type="button" class="btn btn-primary" id="confirmOk">Yes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ bundle|json_script:'test-bundle' }}
+{{ server_state|json_script:'server-state' }}
+<script id="test-config" type="application/json">{"user": {{ user.pk }}, "progressUrl": "{% url 'api_progress' %}", "routeUrl": "{% url 'api_route' test.slug %}", "submitUrl": "{% url 'api_submit' test.slug %}", "reviewUrl": "{% url 'test_review' test.slug %}"}</script>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/test.js' %}"></script>{% endblock %}

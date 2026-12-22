@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% load tags %}
+{% block title %}{{ test.title }}: result{% endblock %}
+{% block page_title %}{{ test.title }}{% endblock %}
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
+        <div class="text-muted small">Score</div>
+        <div class="stat">{{ result.score }} / {{ result.total }}</div>
+        <div class="small text-muted">{{ result.score|percent:result.total }}% correct</div>
+    </div></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
+        <div class="text-muted small">Time</div>
+        <div class="stat">{{ submission.duration_sec|duration }}</div>
+        <div class="small text-muted">
+            {% if submission.overtime %}<span class="text-danger">over the time limit</span>{% elif submission.auto_submitted %}submitted when time ran out{% else %}&nbsp;{% endif %}
+        </div>
+    </div></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
+        <div class="text-muted small">Rank</div>
+        <div class="stat">{{ rank }} <span class="fs-6 text-muted">of {{ of }}</span></div>
+    </div></div></div>
+    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
+        <div class="text-muted small">Submitted</div>
+        <div class="fw-semibold">{{ submission.submitted_at|date:'j M Y, H:i' }}</div>
+        {% if result.routes %}<div class="small text-muted mt-1">{% for section, route in result.routes.items %}{{ section|upper }} Module 2: {{ route }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+    </div></div></div>
+</div>
+
+{% if result.items %}
+    <div class="card mb-3"><div class="card-body py-2">
+        <div class="navigator">
+        {% for item in result.items %}<a href="#q-{{ item.question.qid }}" class="nav-q d-inline-flex align-items-center justify-content-center text-decoration-none {% if item.correct %}correct{% elif item.given %}wrong{% endif %}">{{ forloop.counter }}</a>{% endfor %}
+        </div>
+    </div></div>
+    {% include 'attempts/_review_items.html' %}
+{% else %}
+    <div class="alert alert-info">Answers and explanations for this test are not shown.</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,47 @@
+{% load tags %}
+{% for item in result.items %}
+<div class="card review-item mb-3 {% if item.correct %}ok{% else %}bad{% endif %}" id="q-{{ item.question.qid }}">
+    <div class="card-body">
+        <div class="d-flex justify-content-between small text-muted mb-2">
+            <span>Question {{ forloop.counter }} · {{ item.question.skill }}</span>
+            {% if item.correct %}<span class="text-success fw-semibold"><i class="bi bi-check-circle"></i> Correct</span>
+            {% elif item.given %}<span class="text-danger fw-semibold"><i class="bi bi-x-circle"></i> Incorrect</span>
+            {% else %}<span class="text-secondary fw-semibold"><i class="bi bi-dash-circle"></i> Not answered</span>{% endif %}
+        </div>
+        {{ item.question.figure|render_figure }}
+        <div class="q-text mb-3">{{ item.question.text }}</div>
+
+        {% if item.question.type == 'mc' %}
+            {% for c in item.question.choices %}
+            <div class="choice {% if c.id == item.answer %}correct{% elif c.id == item.given %}wrong{% endif %}" style="cursor: default">
+                <span class="letter">{{ c.id }}</span>
+                <span class="flex-grow-1">
+                    {{ c.text }}{{ c.figure|render_figure }}
+                    {% with why=item.why|get_item:c.id %}{% if why %}<div class="small text-muted mt-1">{{ why }}</div>{% endif %}{% endwith %}
+                </span>
+                {% if c.id == item.given %}<span class="badge text-bg-light border align-self-start">{{ student_label|default:'Your answer' }}</span>{% endif %}
+            </div>
+            {% endfor %}
+        {% else %}
+            <p class="mb-1">{{ student_label|default:'Your answer' }}: <strong>{{ item.given|default:'—' }}</strong></p>
+            <p>Correct answer: <strong class="text-success">{{ item.key }}</strong></p>
+            {% if item.own_mistake %}
+            <div class="alert alert-warning py-2"><strong>Why {{ item.given }} is wrong:</strong> {{ item.own_mistake.why }}</div>
+            {% endif %}
+        {% endif %}
+
+        {% if item.question.type == 'mc' %}<p class="mt-2 mb-1">Correct answer: <strong class="text-success">{{ item.key }}</strong></p>{% endif %}
+        {% if item.solution %}<div class="mt-2"><div class="fw-semibold">Solution</div><div class="q-text">{{ item.solution }}</div></div>{% endif %}
+        {% if item.mistakes %}
+        <details class="mt-2"><summary class="small">Common mistakes</summary>
+            <ul class="small mt-2 why-list">{% for m in item.mistakes %}<li><strong>{{ m.show|default:m.answer }}</strong>: {{ m.why }}</li>{% endfor %}</ul>
+        </details>
+        {% endif %}
+        {% if item.desmos_steps %}
+        <details class="mt-2"><summary class="small"><i class="bi bi-calculator"></i> Solve it with Desmos</summary>
+            <ol class="small mt-2">{% for step in item.desmos_steps %}<li>{{ step }}</li>{% endfor %}</ol>
+        </details>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}

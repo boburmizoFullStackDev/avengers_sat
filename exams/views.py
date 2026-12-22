@@ -12,6 +12,10 @@ def home(request):
         tests = tests.for_subjects(subjects)
     tests = list(tests)
     status = {}
+    if request.user.is_authenticated:
+        from attempts.services import auto_submit_expired, test_status
+        auto_submit_expired(request.user)
+        status = test_status(request.user, tests)
     return render(request, 'exams/home.html', {
         'tests': [(t, status.get(t.pk)) for t in tests],
         'subjects': subjects,
