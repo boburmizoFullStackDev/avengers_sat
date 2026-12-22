@@ -26,3 +26,4 @@ dump*.json
 .idea/
 .DS_Store
 Thumbs.db
+logs/

@@ -1,0 +1,35 @@
+name: Deploy
+
+# Runs after CI has passed on a push to main: SSH into the server and run deploy/deploy.sh.
+# Needs these repository secrets (Settings -> Secrets and variables -> Actions):
+#   SSH_HOST     server address
+#   SSH_USER     the deploy user on the server
+#   SSH_KEY      private key whose public key is in that user's ~/.ssh/authorized_keys
+#   SSH_PORT     optional, default 22
+#   DEPLOY_PATH  where the repository is cloned on the server, e.g. /srv/avengers_sat
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -e
+            cd "${{ secrets.DEPLOY_PATH }}"
+            bash deploy/deploy.sh

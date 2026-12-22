@@ -1,0 +1,21 @@
+# /etc/systemd/system/avengers_sat.service
+# Change User and the paths if you clone somewhere other than /srv/avengers_sat (see SERVER_SETUP.md).
+[Unit]
+Description=Avengers SAT (gunicorn)
+After=network.target postgresql.service
+
+[Service]
+User=avengers
+Group=www-data
+WorkingDirectory=/srv/avengers_sat
+ExecStart=/srv/avengers_sat/venv/bin/gunicorn core.wsgi:application \
+    --bind 127.0.0.1:8001 \
+    --workers 3 \
+    --timeout 60 \
+    --access-logfile - \
+    --error-logfile -
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
