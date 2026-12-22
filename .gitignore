@@ -1,0 +1,28 @@
+# Local data
+db.sqlite3
+db.sqlite3-journal
+*.sqlite3
+.env
+media/
+staticfiles/
+
+# Python
+env/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Content sources and data dumps
+*.pdf
+*.dump
+*.sql
+*.sql.gz
+dump*.json
+*_data*.json
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

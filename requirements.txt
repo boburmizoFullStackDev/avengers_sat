@@ -1,0 +1,8 @@
+Django==6.0.1
+django-jazzmin==4.4.0
+python-decouple==3.8
+psycopg[binary]==3.3.10
+sympy==1.14.0
+pycountry==26.2.16
+Pillow==13.0.0
+gunicorn==27.0.1
