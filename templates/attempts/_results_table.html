@@ -1,16 +1,16 @@
 {% load tags %}
 <div class="table-responsive">
-<table class="table table-sm align-middle mb-0">
+<table class="table align-middle mb-0">
     <thead><tr><th>Test</th><th>Score</th><th>Time</th><th>Rank</th><th>Submitted</th><th></th></tr></thead>
     <tbody>
     {% for r in results %}
     <tr>
-        <td>{{ r.test.title }}</td>
+        <td class="fw-semibold">{{ r.test.title }}</td>
         <td><strong>{{ r.score }}</strong>/{{ r.total }} <span class="text-muted small">({{ r.score|percent:r.total }}%)</span></td>
-        <td>{{ r.submission.duration_sec|duration }}{% if r.submission.overtime %} <span class="badge text-bg-danger">overtime</span>{% endif %}</td>
+        <td>{{ r.submission.duration_sec|duration }}{% if r.submission.overtime %} <span class="chip chip-bad">overtime</span>{% endif %}</td>
         <td>{{ r.rank }} <span class="text-muted small">of {{ r.of }}</span></td>
         <td class="small text-muted">{{ r.submission.submitted_at|date:'j M Y, H:i' }}</td>
-        <td class="text-end">{% if review_url_name %}<a href="{% url review_url_name r.user.pk r.test.slug %}">Review</a>{% else %}<a href="{% url 'test_review' r.test.slug %}">Review</a>{% endif %}</td>
+        <td class="text-end">{% if review_url_name %}<a class="zb zb-dark zb-sm" href="{% url review_url_name r.user.pk r.test.slug %}">Review →</a>{% else %}<a class="zb zb-dark zb-sm" href="{% url 'test_review' r.test.slug %}">Review →</a>{% endif %}</td>
     </tr>
     {% empty %}
     <tr><td colspan="6" class="text-muted small">No submitted tests yet.</td></tr>

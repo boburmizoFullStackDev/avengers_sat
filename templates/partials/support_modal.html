@@ -1,38 +1,31 @@
 <div class="modal fade" id="supportModal" tabindex="-1" aria-labelledby="supportModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-centered">
         <form class="modal-content" method="post" action="{% url 'support' %}" id="supportForm">
             {% csrf_token %}
             <input type="hidden" name="page" value="{{ request.path }}">
             <div class="modal-header">
-                <h5 class="modal-title" id="supportModalLabel">Message support</h5>
+                <h2 class="modal-title" id="supportModalLabel">Support &amp; feedback</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label" for="supportCategory">What is it about?</label>
-                    <select class="form-select" name="category" id="supportCategory">
-                        <option value="bug">Something is broken</option>
-                        <option value="question">A question</option>
-                        <option value="idea">An idea</option>
-                        <option value="other">Other</option>
-                    </select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="supportMessage">Message</label>
-                    <textarea class="form-control" name="message" id="supportMessage" rows="4" maxlength="2000" required></textarea>
-                </div>
-                <div class="mb-1">
-                    <label class="form-label" for="supportContact">
-                        How can we reach you?{% if not user.is_authenticated %} <span class="text-danger">*</span>{% endif %}
-                    </label>
-                    <input class="form-control" name="contact" id="supportContact" maxlength="200"
-                           placeholder="Telegram @username or phone" {% if not user.is_authenticated %}required{% endif %}>
-                </div>
-                <div class="small mt-2" id="supportStatus" role="status"></div>
+                <p class="muted mb-0" style="font-size:14.5px">Found a mistake in a question, forgot your password, or have an idea? Write to us.</p>
+                <label class="zlabel" for="supportCategory">What is it about?</label>
+                <select class="form-select" name="category" id="supportCategory">
+                    <option value="bug">Something is broken</option>
+                    <option value="question">A question</option>
+                    <option value="idea">An idea</option>
+                    <option value="other">Other</option>
+                </select>
+                <label class="zlabel" for="supportMessage">Message</label>
+                <textarea class="form-control" name="message" id="supportMessage" rows="4" maxlength="2000" required></textarea>
+                <label class="zlabel" for="supportContact">How can we reach you?{% if not user.is_authenticated %} <span style="color:var(--bad)">*</span>{% endif %}</label>
+                <input class="form-control" name="contact" id="supportContact" maxlength="200"
+                       placeholder="Telegram @username or phone" {% if not user.is_authenticated %}required{% endif %}>
+                <div class="help mt-2" id="supportStatus" role="status"></div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-                <button type="submit" class="btn btn-primary">Send</button>
+                <button type="button" class="zb zb-ghost" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="zb zb-primary">Send</button>
             </div>
         </form>
     </div>

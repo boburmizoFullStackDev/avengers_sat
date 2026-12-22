@@ -1,45 +1,55 @@
 {% extends 'base.html' %}
+{% load tags %}
 {% block title %}Profile{% endblock %}
 {% block page_title %}Profile{% endblock %}
 {% block content %}
-<div class="row g-4">
-    <div class="col-lg-4">
-        <div class="card">
-            <div class="card-body text-center p-4">
-                <img src="{{ profile.image_url }}" class="avatar-lg mb-3" alt="">
-                <h2 class="h5 mb-0">{{ profile.display_name }}</h2>
-                <div class="text-muted">@{{ user.username }}</div>
-                {% if profile.location %}<div class="mt-2"><i class="bi bi-geo-alt"></i> {{ profile.location }}</div>{% endif %}
-                <div class="mt-2">{% for s in profile.subject_labels %}<span class="badge text-bg-light border me-1">{{ s }}</span>{% endfor %}</div>
-                <div class="d-grid gap-2 mt-4">
-                    <a href="{% url 'profile_edit' %}" class="btn btn-primary"><i class="bi bi-pencil"></i> Edit profile</a>
-                    <a href="{% url 'password_change' %}" class="btn btn-outline-secondary"><i class="bi bi-key"></i> Change password</a>
-                </div>
-            </div>
+<div class="view-head"><div><h1>Profile</h1></div></div>
+<div class="rise">
+<section class="panel" style="padding: 24px">
+    <div class="profile-top">
+        <span class="avatar xl">{% if profile.image %}<img src="{{ profile.image_url }}" alt="">{% else %}{{ profile.initials }}{% endif %}</span>
+        <div>
+            <h2>{{ profile.display_name }}</h2>
+            <div class="handle">@{{ user.username }}{% if profile.location %} · {{ profile.location }}{% endif %}</div>
+            <div class="d-flex gap-1 mt-2">{% for s in profile.subject_labels %}<span class="chip {% if s == 'Math' %}chip-math{% else %}chip-english{% endif %}">{{ s }}</span>{% endfor %}</div>
+        </div>
+        <div class="pt-actions">
+            <a href="{% url 'profile_edit' %}" class="zb zb-primary zb-sm">Edit profile</a>
+            <a href="{% url 'password_change' %}" class="zb zb-ghost zb-sm">Change password</a>
+            <form method="post" action="{% url 'logout' %}" class="m-0">{% csrf_token %}<button class="zb zb-danger zb-sm">Log out</button></form>
         </div>
     </div>
-    <div class="col-lg-8">
-        <div class="card mb-4">
-            <div class="card-body">
-                <dl class="row mb-0">
-                    <dt class="col-sm-4">Email</dt><dd class="col-sm-8">{{ user.email|default:'—' }}</dd>
-                    <dt class="col-sm-4">Phone</dt><dd class="col-sm-8">{{ profile.phone|default:'—' }}</dd>
-                    <dt class="col-sm-4">Telegram</dt><dd class="col-sm-8">{{ profile.telegram|default:'—' }}</dd>
-                    <dt class="col-sm-4">School</dt><dd class="col-sm-8">{{ profile.school|default:'—' }}</dd>
-                    <dt class="col-sm-4">Target score</dt><dd class="col-sm-8">{{ profile.target_score|default:'—' }}</dd>
-                    <dt class="col-sm-4">SAT date</dt><dd class="col-sm-8">{{ profile.test_date|date:'j F Y'|default:'—' }}</dd>
-                    <dt class="col-sm-4">About me</dt><dd class="col-sm-8">{{ profile.bio|default:'—'|linebreaksbr }}</dd>
-                </dl>
-            </div>
-        </div>
-        <div class="card mb-4">
-            <div class="card-header bg-white d-flex justify-content-between"><span class="fw-semibold">Latest tests</span><a href="{% url 'results' %}" class="small">All results</a></div>
-            <div class="card-body">{% include 'attempts/_results_table.html' %}</div>
-        </div>
-        <div class="card">
-            <div class="card-header bg-white fw-semibold">Practice accuracy by skill</div>
-            <div class="card-body">{% include 'attempts/_skills_table.html' %}</div>
-        </div>
+    <div class="facts">
+        <div class="fact"><small>Email</small><div>{{ user.email|default:'—' }}</div></div>
+        <div class="fact"><small>Phone</small><div>{{ profile.phone|default:'—' }}</div></div>
+        <div class="fact"><small>Telegram</small><div>{{ profile.telegram|default:'—' }}</div></div>
+        <div class="fact"><small>School</small><div>{{ profile.school|default:'—' }}</div></div>
+        <div class="fact"><small>Target score</small><div>{{ profile.target_score|default:'—' }}</div></div>
+        <div class="fact"><small>SAT date</small><div>{{ profile.test_date|date:'j F Y'|default:'—' }}</div></div>
+        {% if profile.bio %}<div class="fact" style="grid-column: 1 / -1"><small>About me</small><div>{{ profile.bio|linebreaksbr }}</div></div>{% endif %}
     </div>
+</section>
+
+<div class="grid-2" style="margin-top:16px">
+    <section class="panel">
+        <div class="panel-head"><h2>Latest tests</h2><a href="{% url 'results' %}">All results →</a></div>
+        <div class="res-list">
+        {% for r in results %}
+            <a class="res-row" href="{% url 'test_review' r.test.slug %}">
+                <span class="ring{% if r.test.subject == 'english' %} rw{% endif %}" style="--p: {{ r.score|percent:r.total }}"><b>{{ r.score|percent:r.total }}</b></span>
+                <span class="res-body"><span class="res-title d-block">{{ r.test.title }}</span>
+                    <span class="res-meta d-block">{{ r.submission.submitted_at|date:'j M Y' }} · rank {{ r.rank }} of {{ r.of }}</span></span>
+                <span class="res-score">{{ r.score }}<small>/{{ r.total }}</small></span>
+            </a>
+        {% empty %}
+            <div class="empty"><b>No tests yet</b><a href="{% url 'mock_tests' %}">Take a mock test</a></div>
+        {% endfor %}
+        </div>
+    </section>
+    <section class="panel">
+        <div class="panel-head"><h2>Practice by skill</h2><a href="{% url 'practice' %}">Practise →</a></div>
+        {% include 'attempts/_skills_table.html' %}
+    </section>
+</div>
 </div>
 {% endblock %}

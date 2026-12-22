@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}Mock tests{% endblock %}
+{% block page_title %}Mock tests{% endblock %}
+{% block content %}
+<div class="view-head">
+    <div>
+        <h1>Mock tests</h1>
+        <p>Full, timed SAT practice in the real exam format. Your answers are saved as you go, so you can finish on another device.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Filter" id="testFilter">
+        <button type="button" class="on" data-f="all">All</button>
+        <button type="button" data-f="new">Not started</button>
+        <button type="button" data-f="in_progress">In progress</button>
+        <button type="button" data-f="submitted">Completed</button>
+    </div>
+</div>
+
+<div class="tgrid rise" id="testGrid">
+    {% for test, s in tests %}
+    {% if s.state == 'submitted' %}{% url 'test_review' test.slug as href %}{% elif s.state == 'in_progress' %}{% url 'test_take' test.slug as href %}{% else %}{% url 'test_start' test.slug as href %}{% endif %}
+    <a class="tcard" href="{{ href }}" data-state="{{ s.state }}">
+        <div class="tcard-top">
+            <span class="chip chip-{{ test.subject }}">{{ test.subject_label }}</span>
+            {% if s.state == 'submitted' %}<span class="state done">Submitted · {{ s.score }}/{{ s.total }}</span>
+            {% elif s.state == 'in_progress' %}<span class="state prog">In progress</span>
+            {% else %}<span class="state">Not started</span>{% endif %}
+        </div>
+        <h3>{{ test.title }}</h3>
+        <div class="meta">
+            <span>{{ test.question_count }} questions</span>
+            <span>{% if test.minutes %}{{ test.minutes }} min{% elif test.is_module_timed %}timed per module{% else %}untimed{% endif %}</span>
+            {% if test.is_adaptive %}<span>adaptive</span>{% endif %}
+        </div>
+        {% if test.description %}<p class="desc">{{ test.description|truncatewords:22 }}</p>{% endif %}
+        <div class="bar{% if s.state == 'submitted' %} good{% endif %}"><span style="--p: {{ s.pct }}"></span></div>
+        <div class="tcard-foot">
+            <span>{% if s.state == 'in_progress' %}{{ s.answered }} of {{ test.question_count }} answered{% elif s.state == 'submitted' %}{{ s.score }} correct{% else %}&nbsp;{% endif %}</span>
+            {% if s.state == 'submitted' %}<span class="go done">Review →</span>{% elif s.state == 'in_progress' %}<span class="go">Continue →</span>{% else %}<span class="go">Start →</span>{% endif %}
+        </div>
+    </a>
+    {% empty %}
+    <div class="empty" style="grid-column: 1 / -1"><b>No mock tests yet</b>Your teacher will add them soon.</div>
+    {% endfor %}
+</div>
+<div class="empty hidden mt-2" id="filterEmpty"><b>Nothing here</b>No tests match this filter.</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  const seg = document.getElementById("testFilter");
+  const cards = [...document.querySelectorAll("#testGrid [data-state]")];
+  seg.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-f]");
+    if (!b) return;
+    seg.querySelectorAll("[data-f]").forEach((x) => x.classList.toggle("on", x === b));
+    let shown = 0;
+    cards.forEach((c) => { const ok = b.dataset.f === "all" || c.dataset.state === b.dataset.f; c.classList.toggle("hidden", !ok); shown += ok; });
+    document.getElementById("filterEmpty").classList.toggle("hidden", shown > 0 || !cards.length);
+  });
+})();
+</script>
+{% endblock %}

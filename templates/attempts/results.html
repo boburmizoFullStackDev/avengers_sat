@@ -1,42 +1,50 @@
 {% extends 'base.html' %}
+{% load tags %}
 {% block title %}Results{% endblock %}
 {% block page_title %}Results{% endblock %}
 {% block content %}
-<div class="card mb-4">
-    <div class="card-header bg-white fw-semibold">Tests</div>
-    <div class="card-body">{% include 'attempts/_results_table.html' %}</div>
-</div>
-
-<div class="card mb-4">
-    <div class="card-header bg-white fw-semibold">Practice sessions</div>
-    <div class="card-body">
-        <div class="table-responsive">
-        <table class="table table-sm align-middle mb-0">
-            <thead><tr><th>Session</th><th>Solved</th><th>First try</th><th>Last change</th><th></th></tr></thead>
-            <tbody>
-            {% for s in sessions %}
-            <tr>
-                <td><a href="{% url 'practice_session' s.pk %}">{{ s.title }}</a>{% if s.homework %} <span class="badge text-bg-light border">homework</span>{% endif %}</td>
-                <td>{{ s.solved_count }}/{{ s.question_ids|length }}</td>
-                <td>{{ s.first_try_count }}</td>
-                <td class="small text-muted">{{ s.updated_at|date:'j M Y, H:i' }}</td>
-                <td class="text-end">
-                    <form method="post" action="{% url 'session_delete' s.pk %}" class="d-inline" onsubmit="return confirm('Delete this session?')">
-                        {% csrf_token %}<button class="btn btn-sm btn-link text-danger p-0" title="Delete"><i class="bi bi-trash"></i></button>
-                    </form>
-                </td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="5" class="text-muted small">Press "Save to Results" in a practice session to keep it here.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-        </div>
+<div class="view-head">
+    <div>
+        <h1>Results</h1>
+        <p>Every mock test you submitted and every practice session you saved. Scores always use the latest answer key.</p>
     </div>
 </div>
 
-<div class="card">
-    <div class="card-header bg-white fw-semibold">Accuracy by skill (practice, first try)</div>
-    <div class="card-body">{% include 'attempts/_skills_table.html' %}</div>
+<div class="section-title" style="margin-top:0">Mock tests</div>
+<div class="panel res-list rise">
+    {% for r in results %}
+    <a class="res-row" href="{% url 'test_review' r.test.slug %}">
+        <span class="ring{% if r.test.subject == 'english' %} rw{% endif %}" style="--p: {{ r.score|percent:r.total }}"><b>{{ r.score|percent:r.total }}</b></span>
+        <span class="res-body">
+            <span class="res-title d-block">{{ r.test.title }}</span>
+            <span class="res-meta d-block">{{ r.submission.submitted_at|date:'j M Y, H:i' }} · {{ r.test.subject_label }} · {{ r.submission.duration_sec|duration }}{% if r.submission.overtime %} · <span style="color:var(--bad)">overtime</span>{% endif %} · rank {{ r.rank }} of {{ r.of }}</span>
+        </span>
+        <span class="res-score">{{ r.score }}<small>/{{ r.total }}</small></span>
+    </a>
+    {% empty %}
+    <div class="empty"><b>No submitted tests yet</b><a href="{% url 'mock_tests' %}">Take a mock test</a> to see your score here.</div>
+    {% endfor %}
 </div>
+
+<div class="section-title">Saved practice sessions</div>
+<div class="panel res-list">
+    {% for s in sessions %}
+    <div class="res-row">
+        <span class="ring{% if s.subject == 'english' %} rw{% endif %}" style="--p: {% widthratio s.solved_count s.question_ids|length 100 %}"><b>{% widthratio s.solved_count s.question_ids|length 100 %}</b></span>
+        <a class="res-body" href="{% url 'practice_session' s.pk %}" style="color:inherit">
+            <span class="res-title d-block">{{ s.title }}{% if s.homework %} <span class="chip chip-hw">homework</span>{% endif %}</span>
+            <span class="res-meta d-block">{{ s.updated_at|date:'j M Y, H:i' }} · {{ s.first_try_count }} right on the first try</span>
+        </a>
+        <span class="res-score">{{ s.solved_count }}<small>/{{ s.question_ids|length }}</small></span>
+        <form method="post" action="{% url 'session_delete' s.pk %}" class="m-0" onsubmit="return confirm('Delete this session?')">
+            {% csrf_token %}<button class="res-del" title="Delete" aria-label="Delete {{ s.title }}">{% include 'partials/icon.html' with name='trash' %}</button>
+        </form>
+    </div>
+    {% empty %}
+    <div class="empty"><b>No saved sessions</b>Press "Save" in a practice session to keep it here.</div>
+    {% endfor %}
+</div>
+
+<div class="section-title">Accuracy by skill · practice, first try</div>
+<div class="panel">{% include 'attempts/_skills_table.html' %}</div>
 {% endblock %}

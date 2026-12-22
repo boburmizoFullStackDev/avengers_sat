@@ -1,77 +1,113 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block title %}Practice{% endblock %}
-{% block page_title %}Practice{% endblock %}
+{% block title %}Question bank{% endblock %}
+{% block page_title %}Question bank{% endblock %}
 {% block content %}
-<div class="alert alert-warning d-none align-items-center justify-content-between" id="localSession">
-    <span><i class="bi bi-hourglass-split"></i> You have an unsaved practice session: <strong id="localTitle"></strong> (<span id="localDone"></span>).</span>
-    <a href="{% url 'practice_session_local' %}" class="btn btn-sm btn-primary">Continue</a>
+<div class="view-head">
+    <div>
+        <h1>Question bank</h1>
+        <p>Untimed practice with instant feedback. Pick a skill, choose the settings and start. Wrong answers can be tried again.</p>
+    </div>
+    {% if subjects|length > 1 %}
+    <div class="seg" role="tablist" aria-label="Subject">
+        {% for key, label in subjects %}<a href="?subject={{ key }}" class="{% if key == subject %}on{% endif %}" role="tab" aria-selected="{% if key == subject %}true{% else %}false{% endif %}">{{ label }}</a>{% endfor %}
+    </div>
+    {% endif %}
 </div>
 
-<div class="row g-4">
-    <div class="col-lg-7">
-        <div class="card">
-            <div class="card-body p-4">
-                <ul class="nav nav-pills mb-3">
-                    {% for key, label in subjects %}
-                    <li class="nav-item"><a class="nav-link {% if key == subject %}active{% endif %}" href="?subject={{ key }}">{{ label }}</a></li>
-                    {% endfor %}
-                </ul>
-                <form method="get" action="{% url 'practice_new' %}" id="startForm">
-                    <input type="hidden" name="subject" value="{{ subject }}">
-                    <div class="mb-3">
-                        <label class="form-label" for="skill">Skill</label>
-                        <select class="form-select" name="skill" id="skill">
-                            <option value="">All skills ({{ total }} questions)</option>
-                            {% for skill, n in skills %}<option value="{{ skill }}">{{ skill }} ({{ n }})</option>{% endfor %}
-                        </select>
-                    </div>
-                    <div class="row">
-                        <div class="col-sm-6 mb-3">
-                            <label class="form-label" for="difficulty">Difficulty</label>
-                            <select class="form-select" name="difficulty" id="difficulty">
-                                <option value="">Any</option>
-                                {% for key, label in difficulties %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
-                            </select>
-                        </div>
-                        <div class="col-sm-6 mb-3">
-                            <label class="form-label" for="count">Questions</label>
-                            <select class="form-select" name="count" id="count">
-                                {% for n in counts %}<option value="{{ n }}">{% if n %}{{ n }}{% else %}All{% endif %}</option>{% endfor %}
-                            </select>
-                        </div>
-                    </div>
-                    <div class="form-check mb-3">
-                        <input class="form-check-input" type="checkbox" name="only_new" value="1" id="onlyNew">
-                        <label class="form-check-label" for="onlyNew">Only questions I haven't tried</label>
-                    </div>
-                    <button class="btn btn-primary" {% if not total %}disabled{% endif %}>Start practice</button>
-                    {% if not total %}<span class="text-muted small ms-2">The question bank for this subject is empty for now.</span>{% endif %}
-                </form>
+<div class="resume-bar hidden" id="localSession">
+    <span class="r-icon">{% include 'partials/icon.html' with name='play' %}</span>
+    <span class="r-text">Unsaved session: <b id="localTitle"></b> · <span id="localDone"></span></span>
+    <a href="{% url 'practice_session_local' %}" class="zb zb-primary zb-sm">Resume</a>
+</div>
+
+<form method="get" action="{% url 'practice_new' %}" id="startForm" class="qb">
+    <input type="hidden" name="subject" value="{{ subject }}">
+    <section class="domain rise">
+        <div class="domain-head">
+            <span class="domain-icon {{ subject }}">{% if subject == 'math' %}{% include 'partials/icon.html' with name='calc' %}{% else %}{% include 'partials/icon.html' with name='book' %}{% endif %}</span>
+            <div>
+                <h2>{{ subject_label }}</h2>
+                <div class="n">{{ total }} question{{ total|pluralize }} · {{ skills|length }} skill{{ skills|length|pluralize }}</div>
             </div>
         </div>
-    </div>
-    <div class="col-lg-5">
-        <div class="card">
-            <div class="card-header bg-white fw-semibold">Saved sessions</div>
-            <ul class="list-group list-group-flush">
-                {% for s in sessions %}
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{% url 'practice_session' s.pk %}">{{ s.title }}</a>
-                    <span class="small text-muted">{{ s.solved_count }}/{{ s.question_ids|length }}</span>
-                </li>
-                {% empty %}
-                <li class="list-group-item text-muted small">Save a session to keep it here and in Results.</li>
-                {% endfor %}
-            </ul>
+        <div class="skills">
+            <label class="skill-card">
+                <input type="radio" name="skill" value="" data-n="{{ total }}" {% if not chosen_skill %}checked{% endif %}>
+                <span class="skill-name">All skills</span>
+                <span class="skill-count"><span>{{ total }} questions</span><span>mixed</span></span>
+            </label>
+            {% for sk in skills %}
+            <label class="skill-card">
+                <input type="radio" name="skill" value="{{ sk.skill }}" data-n="{{ sk.n }}" {% if sk.skill == chosen_skill %}checked{% endif %}>
+                <span class="skill-name">{{ sk.skill }}</span>
+                <span class="bar thin"><span style="--p: {{ sk.pct }}"></span></span>
+                <span class="skill-count"><span>{{ sk.tried }}/{{ sk.n }} tried</span>{% if sk.tried %}<span>{{ sk.first_try }} first try</span>{% endif %}</span>
+            </label>
+            {% endfor %}
         </div>
-    </div>
+        {% if not total %}<div class="empty m-3">The question bank for this subject is empty for now.</div>{% endif %}
+    </section>
+
+    <aside class="settings">
+        <h2>Settings</h2>
+        <span class="zlabel">Difficulty</span>
+        <div class="seg" role="radiogroup" aria-label="Difficulty">
+            <label><input type="radio" name="difficulty" value="" checked>Any</label>
+            {% for key, label in difficulties %}<label><input type="radio" name="difficulty" value="{{ key }}">{{ label }}</label>{% endfor %}
+        </div>
+        <div class="row-2">
+            <div>
+                <label class="zlabel" for="onlyNew">Show</label>
+                <select class="form-select" name="only_new" id="onlyNew">
+                    <option value="">All</option>
+                    <option value="1">Not tried yet</option>
+                </select>
+            </div>
+            <div>
+                <label class="zlabel" for="count">How many</label>
+                <select class="form-select" name="count" id="count">
+                    {% for n in counts %}<option value="{{ n }}">{% if n %}{{ n }}{% else %}All{% endif %}</option>{% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="divider"></div>
+        <div class="match">Up to <b id="matchCount">{{ total }}</b> questions match</div>
+        <button class="zb zb-primary zb-block" {% if not total %}disabled{% endif %}>Start practice</button>
+    </aside>
+</form>
+
+{% if sessions %}
+<div class="section-title">Saved sessions</div>
+<div class="panel res-list">
+    {% for s in sessions %}
+    <a class="res-row" href="{% url 'practice_session' s.pk %}">
+        <span class="ring{% if s.subject == 'english' %} rw{% endif %}" style="--p: {% widthratio s.solved_count s.question_ids|length 100 %}"><b>{% widthratio s.solved_count s.question_ids|length 100 %}</b></span>
+        <span class="res-body">
+            <span class="res-title d-block">{{ s.title }}</span>
+            <span class="res-meta d-block">{{ s.updated_at|date:'j M Y' }}{% if s.homework %} · homework{% endif %}</span>
+        </span>
+        <span class="res-score">{{ s.solved_count }}<small>/{{ s.question_ids|length }}</small></span>
+    </a>
+    {% endfor %}
 </div>
+{% endif %}
 {{ user.pk|json_script:'user-id' }}
 {% endblock %}
 {% block extra_js %}
 <script>
 (function () {
+  const form = document.getElementById("startForm");
+  const out = document.getElementById("matchCount");
+  const update = () => {
+    const skill = form.querySelector("input[name=skill]:checked");
+    const count = +form.querySelector("#count").value;
+    const n = skill ? +skill.dataset.n : 0;
+    out.textContent = count ? Math.min(n, count) : n;
+  };
+  form.addEventListener("change", update);
+  update();
+
   const user = JSON.parse(document.getElementById("user-id").textContent);
   let s = null;
   try { s = (JSON.parse(localStorage.getItem(`avsat-practice-v1:${user}`)) || {}).current; } catch (e) {}
@@ -79,10 +115,8 @@
   const done = Object.values(s.st || {}).filter((v) => v.s || v.r).length;
   document.getElementById("localTitle").textContent = s.title || "Practice";
   document.getElementById("localDone").textContent = `${done} of ${s.ids.length} done`;
-  const box = document.getElementById("localSession");
-  box.classList.remove("d-none");
-  box.classList.add("d-flex");
-  document.getElementById("startForm").addEventListener("submit", (e) => {
+  document.getElementById("localSession").classList.remove("hidden");
+  form.addEventListener("submit", (e) => {
     if (!confirm("Starting a new session replaces your unsaved one. Continue?")) e.preventDefault();
   });
 })();

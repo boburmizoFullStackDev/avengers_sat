@@ -24,10 +24,19 @@ def _subjects(user):
 def practice(request):
     subjects = _subjects(request.user)
     subject = request.GET.get('subject') if request.GET.get('subject') in dict(subjects) else subjects[0][0]
+    tried = {s['skill']: s for s in services.skill_accuracy(request.user, subject)}
+    skills = []
+    for skill, n in services.bank_skills(subject):
+        t = tried.get(skill, {})
+        done = min(t.get('n', 0), n)
+        skills.append({'skill': skill, 'n': n, 'tried': done, 'pct': round(100 * done / n) if n else 0,
+                       'first_try': t.get('first_try', 0)})
     return render(request, 'practice/practice.html', {
         'subjects': subjects,
         'subject': subject,
-        'skills': services.bank_skills(subject),
+        'subject_label': dict(subjects)[subject],
+        'skills': skills,
+        'chosen_skill': request.GET.get('skill', ''),
         'difficulties': DIFFICULTY_CHOICES,
         'counts': COUNTS,
         'total': services.bank_questions(subject).count(),

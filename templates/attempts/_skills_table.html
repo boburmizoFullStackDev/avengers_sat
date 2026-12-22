@@ -1,23 +1,11 @@
-<div class="table-responsive">
-<table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Skill</th><th>Questions tried</th><th style="width: 40%">Right on the first try</th></tr></thead>
-    <tbody>
-    {% for s in skills %}
-    <tr>
-        <td>{{ s.skill }} <span class="text-muted small">· {% if s.subject == 'math' %}Math{% else %}R&amp;W{% endif %}</span></td>
-        <td>{{ s.n }}</td>
-        <td>
-            <div class="d-flex align-items-center gap-2">
-                <div class="progress flex-grow-1" style="height: 8px" role="progressbar" aria-label="{{ s.skill }}">
-                    <div class="progress-bar {% if s.pct >= 70 %}bg-success{% elif s.pct >= 40 %}bg-warning{% else %}bg-danger{% endif %}" style="width: {{ s.pct }}%"></div>
-                </div>
-                <span class="small">{{ s.pct }}% ({{ s.first_try }}/{{ s.n }})</span>
-            </div>
-        </td>
-    </tr>
-    {% empty %}
-    <tr><td colspan="3" class="text-muted small">No practice yet.</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
-</div>
+{% for s in skills %}
+<a class="skill-row" href="{% url 'practice' %}?subject={{ s.subject }}&amp;skill={{ s.skill|urlencode }}" title="Practise this skill">
+    <div class="sr-top">
+        <span>{{ s.skill }} <span class="chip chip-{{ s.subject }}" style="margin-left:6px">{% if s.subject == 'math' %}Math{% else %}R&amp;W{% endif %}</span></span>
+        <span>{{ s.pct }}% · {{ s.first_try }}/{{ s.n }}</span>
+    </div>
+    <div class="bar {% if s.pct >= 70 %}good{% elif s.pct >= 40 %}mid{% else %}low{% endif %}"><span style="--p: {{ s.pct }}"></span></div>
+</a>
+{% empty %}
+<div class="muted">No practice yet.</div>
+{% endfor %}

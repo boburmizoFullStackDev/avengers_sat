@@ -13,5 +13,5 @@
         <div><div class="small text-muted">Submitted</div><span class="fw-semibold">{{ submission.submitted_at|date:'j M Y, H:i' }}</span></div>
     </div>
 </div>
-{% include 'attempts/_review_items.html' %}
+<div class="review-list">{% include 'attempts/_review_items.html' with student_label='Student answer' %}</div>
 {% endblock %}

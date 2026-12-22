@@ -2,26 +2,32 @@
 {% block title %}Homework{% endblock %}
 {% block page_title %}Homework{% endblock %}
 {% block content %}
-<div class="row g-3">
-    {% for row in rows %}
-    <div class="col-md-6 col-xl-4">
-        <div class="card card-test h-100">
-            <div class="card-body d-flex flex-column">
-                <span class="badge text-bg-light border align-self-start mb-2">{{ row.test.subject_label }}</span>
-                <h2 class="h6">{{ row.test.title }}</h2>
-                {% if row.test.description %}<p class="small text-muted">{{ row.test.description|truncatewords:24 }}</p>{% endif %}
-                <div class="progress mt-auto mb-2" role="progressbar" aria-label="Solved" style="height: 8px">
-                    <div class="progress-bar bg-success" style="width: {% widthratio row.solved row.total 100 %}%"></div>
-                </div>
-                <div class="small text-muted mb-3">{{ row.solved }} of {{ row.total }} solved</div>
-                <a href="{% url 'homework' row.test.slug %}" class="btn {% if row.solved %}btn-outline-primary{% else %}btn-primary{% endif %}">
-                    {% if row.solved %}Continue{% else %}Start{% endif %}
-                </a>
-            </div>
-        </div>
+<div class="view-head">
+    <div>
+        <h1>Homework</h1>
+        <p>Sets from your teacher. Solve them like practice: check each answer, try again, and read the explanation.</p>
     </div>
+</div>
+<div class="tgrid rise">
+    {% for row in rows %}
+    <a class="tcard" href="{% url 'homework' row.test.slug %}">
+        <div class="tcard-top">
+            <span class="chip chip-hw">Homework</span>
+            {% if row.total and row.solved == row.total %}<span class="state done">Completed</span>
+            {% elif row.solved or row.saved %}<span class="state prog">In progress</span>
+            {% else %}<span class="state">Not started</span>{% endif %}
+        </div>
+        <h3>{{ row.test.title }}</h3>
+        <div class="meta"><span>{{ row.test.subject_label }}</span><span>{{ row.total }} question{{ row.total|pluralize }}</span></div>
+        {% if row.test.description %}<p class="desc">{{ row.test.description|truncatewords:22 }}</p>{% endif %}
+        <div class="bar{% if row.total and row.solved == row.total %} good{% endif %}"><span style="--p: {% widthratio row.solved row.total 100 %}"></span></div>
+        <div class="tcard-foot">
+            <span>{{ row.solved }} of {{ row.total }} solved</span>
+            {% if row.total and row.solved == row.total %}<span class="go done">Review →</span>{% elif row.solved or row.saved %}<span class="go">Continue →</span>{% else %}<span class="go">Start →</span>{% endif %}
+        </div>
+    </a>
     {% empty %}
-    <div class="col-12"><div class="alert alert-info">No homework yet.</div></div>
+    <div class="empty" style="grid-column: 1 / -1"><b>No homework yet</b>When your teacher gives you a set, it appears here.</div>
     {% endfor %}
 </div>
 {% endblock %}

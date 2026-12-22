@@ -1,0 +1,6 @@
+{% for message in messages %}
+<div class="flash flash-{% if message.tags == 'error' %}error{% elif message.tags == 'success' %}success{% else %}info{% endif %}" role="status">
+    <span>{{ message }}</span>
+    <button type="button" data-close-flash aria-label="Close">&times;</button>
+</div>
+{% endfor %}

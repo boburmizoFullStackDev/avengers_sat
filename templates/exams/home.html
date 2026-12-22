@@ -1,57 +1,137 @@
 {% extends 'base.html' %}
-{% block title %}Tests{% endblock %}
-{% block page_title %}Tests{% endblock %}
+{% load tags %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
 {% block content %}
-{% if not user.is_authenticated %}
-<div class="card mb-4">
-    <div class="card-body p-4 d-md-flex justify-content-between align-items-center">
-        <div>
-            <h1 class="h4 mb-1">Avengers SAT</h1>
-            <p class="text-muted mb-md-0">Full mock tests, a question bank and homework for SAT Math and Reading &amp; Writing.</p>
+<div class="rise">
+<section class="hero">
+    <div>
+        <div class="hero-date">{{ today|date:'l, j F' }}</div>
+        <h1>Welcome back, {{ profile.display_name }}</h1>
+        <div class="hero-chips">
+            {% for s in profile.subject_labels %}<span>{{ s }}</span>{% endfor %}
+            {% if profile.target_score %}<span>Target {{ profile.target_score }}</span>{% endif %}
+            {% if days_left is not None and days_left >= 0 %}<span class="dot-tag">SAT in {{ days_left }} day{{ days_left|pluralize }}</span>{% endif %}
         </div>
-        <div class="d-flex gap-2">
-            <a href="{% url 'register' %}" class="btn btn-primary">Create an account</a>
-            <a href="{% url 'login' %}" class="btn btn-outline-secondary">Log in</a>
+        <div class="hero-actions">
+            <a href="{% url 'practice' %}" class="zb zb-light">Practice questions</a>
+            {% if in_progress %}
+                {% with row=in_progress.0 %}<a href="{% url 'test_take' row.0.slug %}" class="zb zb-olight">Continue the mock</a>{% endwith %}
+            {% else %}
+                <a href="{% url 'mock_tests' %}" class="zb zb-olight">Start a mock</a>
+            {% endif %}
         </div>
     </div>
-</div>
-{% endif %}
+    <div class="big-ring" style="--p: {{ accuracy }}" role="img" aria-label="First-try accuracy {{ accuracy }}%">
+        <div><b>{{ accuracy }}%</b><small>{% if tried %}first-try accuracy{% else %}solve a question to start{% endif %}</small></div>
+    </div>
+</section>
 
-<div class="row g-3">
-    {% for test, status in tests %}
-    <div class="col-md-6 col-xl-4">
-        <div class="card card-test h-100">
-            <div class="card-body d-flex flex-column">
-                <div class="d-flex justify-content-between align-items-start mb-2">
-                    <span class="badge text-bg-light border">{{ test.subject_label }}</span>
-                    {% if status.state == 'submitted' %}
-                        <span class="badge text-bg-success">Submitted · {{ status.score }}/{{ status.total }}</span>
-                    {% elif status.state == 'in_progress' %}
-                        <span class="badge text-bg-warning">In progress</span>
-                    {% else %}
-                        <span class="badge text-bg-secondary">Not started</span>
-                    {% endif %}
-                </div>
-                <h2 class="h6">{{ test.title }}</h2>
-                {% if test.description %}<p class="small text-muted">{{ test.description|truncatewords:24 }}</p>{% endif %}
-                <div class="small text-muted mt-auto mb-3">
-                    <i class="bi bi-question-circle"></i> {{ test.question_count }} questions ·
-                    <i class="bi bi-clock"></i>
-                    {% if test.minutes %}{{ test.minutes }} min{% elif test.is_module_timed %}timed per module{% else %}untimed{% endif %}
-                    {% if test.is_adaptive %}· <i class="bi bi-shuffle"></i> adaptive{% endif %}
-                </div>
-                {% if status.state == 'submitted' %}
-                    <a href="{% url 'test_review' test.slug %}" class="btn btn-outline-primary">See result</a>
-                {% elif status.state == 'in_progress' %}
-                    <a href="{% url 'test_take' test.slug %}" class="btn btn-primary">Continue</a>
-                {% else %}
-                    <a href="{% url 'test_start' test.slug %}" class="btn btn-primary">Start</a>
-                {% endif %}
-            </div>
-        </div>
+<section class="stats">
+    <div class="stat-tile t1">
+        <div class="stat-label">Mock tests</div>
+        <div class="stat-value">{{ tests_done }}{% if tests_total %}<small> / {{ tests_total }}</small>{% endif %}</div>
+        <div class="stat-note">completed</div>
+        <span class="stat-icon">{% include 'partials/icon.html' with name='tests' %}</span>
     </div>
-    {% empty %}
-    <div class="col-12"><div class="alert alert-info">No tests yet.</div></div>
-    {% endfor %}
+    <div class="stat-tile t2">
+        <div class="stat-label">Questions</div>
+        <div class="stat-value">{{ tried }}</div>
+        <div class="stat-note">practised in the bank</div>
+        <span class="stat-icon">{% include 'partials/icon.html' with name='check' %}</span>
+    </div>
+    <div class="stat-tile t3">
+        <div class="stat-label">First try</div>
+        <div class="stat-value">{{ first_try }}</div>
+        <div class="stat-note">right without a retry</div>
+        <span class="stat-icon">{% include 'partials/icon.html' with name='bolt' %}</span>
+    </div>
+    <div class="stat-tile t4">
+        {% if days_left is not None and days_left >= 0 %}
+        <div class="stat-label">SAT day</div>
+        <div class="stat-value">{{ days_left }}</div>
+        <div class="stat-note">day{{ days_left|pluralize }} left · {{ profile.test_date|date:'j M' }}</div>
+        {% else %}
+        <div class="stat-label">Saved sessions</div>
+        <div class="stat-value">{{ sessions_count }}</div>
+        <div class="stat-note"><a href="{% url 'profile_edit' %}">Set your SAT date</a></div>
+        {% endif %}
+        <span class="stat-icon">{% include 'partials/icon.html' with name='calendar' %}</span>
+    </div>
+</section>
+
+{% for test, s in in_progress %}
+<a class="panel continue" href="{% url 'test_take' test.slug %}" style="color:inherit">
+    <span class="c-icon">{% include 'partials/icon.html' with name='play' %}</span>
+    <span class="c-text">
+        <b>Continue: {{ test.title }}</b>
+        <span>{{ s.answered }} of {{ test.question_count }} answered · your answers are saved</span>
+        <span class="bar d-block"><span style="--p: {{ s.pct }}"></span></span>
+    </span>
+    <span class="zb zb-primary">Continue</span>
+</a>
+{% empty %}
+<a class="panel continue hidden" href="{% url 'practice_session_local' %}" style="color:inherit" id="localSession">
+    <span class="c-icon">{% include 'partials/icon.html' with name='play' %}</span>
+    <span class="c-text"><b>Continue practice: <span id="localTitle"></span></b><span id="localDone"></span></span>
+    <span class="zb zb-primary">Continue</span>
+</a>
+{% endfor %}
+
+<div class="grid-2">
+    <section class="panel">
+        <div class="panel-head"><h2>Practice progress</h2><a href="{% url 'practice' %}">Question bank →</a></div>
+        {% for g in groups %}
+            <div class="dom-head">{{ g.label }}</div>
+            {% for sk in g.skills|slice:':6' %}
+            <a class="skill-row" href="{% url 'practice' %}?subject={{ sk.subject }}&amp;skill={{ sk.skill|urlencode }}" title="Practise {{ sk.skill }}">
+                <div class="sr-top"><span>{{ sk.skill }}</span><span>{{ sk.first_try }}/{{ sk.n }}</span></div>
+                <div class="bar {% if sk.pct >= 70 %}good{% elif sk.pct >= 40 %}mid{% else %}low{% endif %}"><span style="--p: {{ sk.pct }}"></span></div>
+            </a>
+            {% endfor %}
+        {% empty %}
+            <div class="empty"><b>No practice yet</b>Pick a skill in the question bank. Your accuracy per skill shows up here, weakest first.</div>
+        {% endfor %}
+    </section>
+
+    <section class="panel">
+        <div class="panel-head"><h2>Recent results</h2><a href="{% url 'results' %}">All results →</a></div>
+        <div class="res-list">
+        {% for r in recent %}
+            <a class="res-row" href="{% url 'test_review' r.test.slug %}">
+                <span class="ring{% if r.test.subject == 'english' %} rw{% endif %}" style="--p: {{ r.score|percent:r.total }}"><b>{{ r.score|percent:r.total }}</b></span>
+                <span class="res-body">
+                    <span class="res-title d-block">{{ r.test.title }}</span>
+                    <span class="res-meta d-block">{{ r.submission.submitted_at|date:'j M Y' }} · {{ r.test.subject_label }} · rank {{ r.rank }} of {{ r.of }}</span>
+                </span>
+                <span class="res-score">{{ r.score }}<small>/{{ r.total }}</small></span>
+            </a>
+        {% empty %}
+            {% if next_test %}
+            <div class="empty"><b>No mock tests yet</b>Take <a href="{% url 'test_start' next_test.0.slug %}">{{ next_test.0.title }}</a> to see where you stand.</div>
+            {% else %}
+            <div class="empty"><b>No mock tests yet</b>Your scores will appear here.</div>
+            {% endif %}
+        {% endfor %}
+        </div>
+    </section>
 </div>
+</div>
+{{ user.pk|json_script:'user-id' }}
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  const box = document.getElementById("localSession");
+  if (!box) return;
+  const user = JSON.parse(document.getElementById("user-id").textContent);
+  let s = null;
+  try { s = (JSON.parse(localStorage.getItem(`avsat-practice-v1:${user}`)) || {}).current; } catch (e) {}
+  if (!s || !s.ids || !s.ids.length) return;
+  const done = Object.values(s.st || {}).filter((v) => v.s || v.r).length;
+  document.getElementById("localTitle").textContent = s.title || "Practice";
+  document.getElementById("localDone").textContent = `${done} of ${s.ids.length} done · saved on this device`;
+  box.classList.remove("hidden");
+})();
+</script>
 {% endblock %}

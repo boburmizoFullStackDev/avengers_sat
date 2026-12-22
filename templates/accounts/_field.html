@@ -1,6 +1,6 @@
-<div class="mb-3 {{ wrap_class }}" {% if wrap_id %}id="{{ wrap_id }}"{% endif %}>
-    <label class="form-label" for="{{ field.id_for_label }}">{{ label|default:field.label }}</label>
+<div class="field {{ wrap_class }}" {% if wrap_id %}id="{{ wrap_id }}"{% endif %}>
+    <label class="zlabel" for="{{ field.id_for_label }}">{{ label|default:field.label }}</label>
     {{ field }}
-    {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
-    {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+    {% if field.help_text %}<div class="help">{{ field.help_text|safe }}</div>{% endif %}
+    {% for error in field.errors %}<div class="err">{{ error }}</div>{% endfor %}
 </div>

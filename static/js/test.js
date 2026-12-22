@@ -14,6 +14,7 @@ Progress is written to localStorage on every change and sent to the server in a 
   const IDLE_MS = 5 * 60 * 1000;
   const PUSH_MS = 4000;
   const esc = SAT.escapeHtml;
+  const nav = SAT.navPopup();
 
   // ---------- local storage ----------
   const readLocal = () => { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { return {}; } };
@@ -91,20 +92,21 @@ Progress is written to localStorage on every change and sent to the server in a 
   function setSaveState(text) { $("saveState").textContent = text; }
 
   // ---------- rendering ----------
-  function questionHtml(q, idx, total) {
+  function questionHtml(q, idx) {
     const given = st.answers[q.qid] || "";
-    let html = `<div class="d-flex justify-content-between text-muted small mb-2"><span>Question ${idx + 1} of ${total}</span>` +
-      (st.marks[q.qid] ? '<span class="text-warning"><i class="bi bi-bookmark-fill"></i> Marked</span>' : "") + "</div>";
+    const marked = !!st.marks[q.qid];
+    let html = `<div class="qhead"><span class="qnum">${idx + 1}</span>` +
+      `<button type="button" class="qmark${marked ? " on" : ""}" data-mark aria-pressed="${marked}">${SAT.ICON_MARK} Mark for Review</button></div>` +
+      '<div class="qhead-rule"></div>';
     html += q.figure;
-    html += `<div class="q-text mb-3">${esc(q.text)}</div>`;
+    html += `<div class="q-text">${esc(q.text)}</div>`;
     if (q.type === "mc") {
       html += q.choices.map((c) => `<button type="button" class="choice${given === c.id ? " selected" : ""}" data-choice="${esc(c.id)}"` +
-        `${locked ? " disabled" : ""}><span class="letter">${esc(c.id)}</span><span class="flex-grow-1">${esc(c.text)}${c.figure}</span></button>`).join("");
+        ` aria-pressed="${given === c.id}"${locked ? " disabled" : ""}><span class="letter">${esc(c.id)}</span><span class="ctext">${esc(c.text)}${c.figure}</span></button>`).join("");
     } else {
-      html += `<label class="form-label small text-muted" for="numAnswer">Your answer (up to 6 characters, e.g. 3.5, 7/2, -1/3)</label>
-        <input id="numAnswer" class="form-control form-control-lg" style="max-width: 220px" maxlength="6" autocomplete="off"
-               inputmode="decimal" value="${esc(given)}"${locked ? " disabled" : ""}>
-        <div class="small mt-2 text-muted" id="numPreview"></div>`;
+      html += `<div class="gridin"><label for="numAnswer">Your answer (up to 6 characters, e.g. 3.5, 7/2, -1/3)</label>
+        <input id="numAnswer" maxlength="6" autocomplete="off" inputmode="decimal" value="${esc(given)}"${locked ? " disabled" : ""}>
+        <div class="preview" id="numPreview"></div></div>`;
     }
     return html;
   }
@@ -116,22 +118,25 @@ Progress is written to localStorage on every change and sent to the server in a 
     const q = qs[st.q];
     $("moduleName").textContent = path().length > 1 || T.modules.length > 1 ? `${m.name}` : T.title;
     const area = $("questionArea");
-    area.innerHTML = q ? questionHtml(q, st.q, qs.length) : '<div class="alert alert-info">This module has no questions.</div>';
+    area.innerHTML = q ? questionHtml(q, st.q) : '<div class="empty">This module has no questions.</div>';
     SAT.renderMath(area);
     if (q && q.type === "mc") {
       area.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => answer(q.qid, b.dataset.choice)));
     } else if (q) {
       const input = $("numAnswer");
-      const preview = () => { $("numPreview").textContent = input.value ? `You entered: ${input.value}` : ""; };
+      const preview = () => { $("numPreview").innerHTML = input.value ? `Answer preview: <b>${esc(input.value)}</b>` : ""; };
       input.addEventListener("input", () => { input.value = input.value.replace(/[^0-9./-]/g, ""); preview(); answer(q.qid, input.value, true); });
       preview();
     }
+    if (q) area.querySelector("[data-mark]").addEventListener("click", toggleMark);
+    area.closest(".exam-scroll").scrollTop = 0;
     $("navigator").innerHTML = qs.map((x, i) => {
       const cls = ["nav-q", st.answers[x.qid] ? "answered" : "", st.marks[x.qid] ? "marked" : "", i === st.q ? "current" : ""].join(" ");
       return `<button type="button" class="${cls}" data-go="${i}" title="Question ${i + 1}">${i + 1}</button>`;
     }).join("");
-    $("navigator").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { st.q = +b.dataset.go; save(); render(); }));
-    $("markBtn").innerHTML = q && st.marks[q.qid] ? '<i class="bi bi-bookmark-fill"></i> Marked' : '<i class="bi bi-bookmark"></i> Mark for review';
+    $("navigator").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { st.q = +b.dataset.go; nav.close(); save(); render(); }));
+    $("navPopTitle").textContent = $("moduleName").textContent;
+    $("qpillText").textContent = `Question ${st.q + 1} of ${qs.length}`;
     $("prevBtn").disabled = st.q === 0;
     const atEnd = st.q >= qs.length - 1;
     $("nextBtn").classList.toggle("d-none", atEnd);
@@ -269,27 +274,19 @@ Progress is written to localStorage on every change and sent to the server in a 
   // ---------- buttons ----------
   $("prevBtn").addEventListener("click", () => { st.q -= 1; save(); render(); });
   $("nextBtn").addEventListener("click", () => { st.q += 1; save(); render(); });
-  $("markBtn").addEventListener("click", () => {
+  function toggleMark() {
     const q = current().questions[st.q];
     if (!q) return;
     if (st.marks[q.qid]) delete st.marks[q.qid]; else st.marks[q.qid] = true;
     save();
     render();
-  });
+  }
   $("moduleBtn").addEventListener("click", () => confirmBox("Go to the next module?",
     unansweredText(current().questions) + "<p>You can't come back to this module.</p>", () => nextModule(false)));
   $("submitBtn").addEventListener("click", () => confirmBox("Submit the test?",
     unansweredText(current().questions) + "<p>You can submit only once.</p>", submit));
 
-  const desmosBtn = $("desmosToggle");
-  if (desmosBtn) desmosBtn.addEventListener("click", () => {
-    const panel = $("desmosPanel");
-    if (!panel.firstChild) {
-      panel.innerHTML = '<iframe title="Desmos calculator" src="https://www.desmos.com/testing/collegeboard/graphing" ' +
-        'style="width:100%;height:100%;border:0" allow="clipboard-write"></iframe>';
-    }
-    panel.classList.toggle("open");
-  });
+  SAT.calculator();
 
   document.addEventListener("visibilitychange", () => {
     lastInput = Date.now(); // time away is never counted as active

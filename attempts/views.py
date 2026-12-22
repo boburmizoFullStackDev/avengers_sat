@@ -72,10 +72,12 @@ def test_review(request, slug):
     submission = get_object_or_404(Submission, user=request.user, test=test)
     table = services.rank_table(test)
     mine = next(r for r in table if r['submission'].pk == submission.pk)
+    result = services.result_view(submission)
     return render(request, 'attempts/test_review.html', {
         'test': test,
         'submission': submission,
-        'result': services.result_view(submission),
+        'result': result,
+        'summary': services.result_summary(result),
         'rank': mine['rank'],
         'of': len(table),
         'student': request.user,

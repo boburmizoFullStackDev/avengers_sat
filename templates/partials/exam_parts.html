@@ -1,0 +1,21 @@
+{# Pieces shared by the mock test and practice screens. part='desmos' | 'navpop' #}
+{% if part == 'desmos' %}
+<div class="desmos-win" id="desmosPanel" role="dialog" aria-label="Calculator">
+    <div class="desmos-bar"><span>Calculator · drag to move</span><button type="button" data-close aria-label="Close the calculator">&times;</button></div>
+    <div class="desmos-frame"></div>
+</div>
+{% elif part == 'navpop' %}
+<div class="navpop" id="navPop" role="dialog" aria-label="Questions">
+    <div class="navpop-head"><b id="navPopTitle">Questions</b><button type="button" class="icon-btn" data-close aria-label="Close">&times;</button></div>
+    <div class="legend">
+        <span><i class="l-cur"></i>Current</span>
+        {% if mode == 'practice' %}
+        <span><i class="l-ok"></i>Correct</span><span><i class="l-bad"></i>Wrong</span><span><i class="l-mix"></i>Correct after retries</span>
+        {% else %}
+        <span><i class="l-un"></i>Unanswered</span><span><i class="l-ans"></i>Answered</span>
+        {% endif %}
+        <span><i class="l-mark"></i>For review</span>
+    </div>
+    <div class="navigator" id="navigator"></div>
+</div>
+{% endif %}

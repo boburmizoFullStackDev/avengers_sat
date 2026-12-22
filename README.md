@@ -1,4 +1,4 @@
-# Avengers SAT
+# zehncore
 
 A web platform for SAT preparation in Math and Reading & Writing:
 

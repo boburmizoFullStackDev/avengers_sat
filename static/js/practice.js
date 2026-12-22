@@ -8,6 +8,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   const $ = (id) => document.getElementById(id);
   const read = (id) => JSON.parse($(id).textContent);
   const esc = SAT.escapeHtml;
+  const nav = SAT.navPopup();
   const cfg = read("practice-config");
   const urls = read("practice-urls");
   let questions = read("practice-questions");
@@ -116,33 +117,46 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   const stateOf = (qid) => (s.st[qid] = s.st[qid] || { w: [], s: false, r: false, a: "" });
   const done = (st) => st.s || st.r;
 
+  let flash = null; // {qid, kind: "wrong"|"right", answer}: animate that choice once
+
   function render() {
     const qid = s.ids[s.i];
     const q = byId[qid];
     const st = stateOf(qid);
     const chosen = st.s ? st.a : pending[qid] || "";
-    let html = `<div class="d-flex justify-content-between text-muted small mb-2"><span>Question ${s.i + 1} of ${s.ids.length}` +
-      `${q.skill ? " · " + esc(q.skill) : ""}</span>${s.marked[qid] ? '<span class="text-warning"><i class="bi bi-bookmark-fill"></i> Marked</span>' : ""}</div>`;
-    html += q.figure + `<div class="q-text mb-3" id="qText">${esc(q.text)}</div>`;
+    const fx = flash && flash.qid === qid ? flash : null;
+    flash = null;
+    const marked = !!s.marked[qid];
+    let html = `<div class="qhead"><span class="qnum">${s.i + 1}</span>` +
+      `<button type="button" class="qmark${marked ? " on" : ""}" data-mark aria-pressed="${marked}">${SAT.ICON_MARK} Mark for Review</button>` +
+      `${q.skill ? `<span class="qskill">${esc(q.skill)}</span>` : ""}</div><div class="qhead-rule"></div>`;
+    html += q.figure + `<div class="q-text" id="qText">${esc(q.text)}</div>`;
     if (q.type === "mc") {
       const answer = reveals[qid] && reveals[qid].answer;
       html += q.choices.map((c) => {
         let cls = "choice";
-        if (done(st) && c.id === answer) cls += " correct";
-        else if (st.w.includes(c.id)) cls += " wrong";
+        if (done(st) && c.id === answer) cls += " correct" + (fx && fx.kind === "right" ? " pulse-ok" : "");
+        else if (st.w.includes(c.id)) cls += " wrong" + (fx && fx.kind === "wrong" && fx.answer === c.id ? " shake" : "");
         else if (c.id === chosen) cls += " selected";
         const why = done(st) && reveals[qid] && reveals[qid].why[c.id];
+        const mark = done(st) && c.id === answer ? '<span class="tag" style="background:var(--good-soft);color:var(--good)">✓ Correct</span>'
+          : st.w.includes(c.id) ? '<span class="tag" style="background:var(--bad-soft);color:var(--bad)">✗</span>' : "";
         return `<button type="button" class="${cls}" data-choice="${esc(c.id)}"${done(st) ? " disabled" : ""}>` +
-          `<span class="letter">${esc(c.id)}</span><span class="flex-grow-1">${esc(c.text)}${c.figure}` +
-          `${why ? `<div class="small text-muted mt-1">${esc(why)}</div>` : ""}</span></button>`;
+          `<span class="letter">${esc(c.id)}</span><span class="ctext">${esc(c.text)}${c.figure}` +
+          `${why ? `<div class="why">${esc(why)}</div>` : ""}</span>${mark}</button>`;
       }).join("");
     } else {
-      html += `<input id="numAnswer" class="form-control form-control-lg" style="max-width:220px" maxlength="6" inputmode="decimal"
-        autocomplete="off" placeholder="e.g. 3.5 or 7/2" value="${esc(chosen)}"${done(st) ? " disabled" : ""}>`;
-      if (st.w.length) html += `<div class="small text-muted mt-2">Tried: ${st.w.map(esc).join(", ")}</div>`;
+      html += `<div class="gridin"><label for="numAnswer">Your answer (e.g. 3.5 or 7/2), then press Enter</label>
+        <input id="numAnswer" maxlength="6" inputmode="decimal" autocomplete="off" value="${esc(chosen)}"${done(st) ? " disabled" : ""}>`;
+      if (st.w.length) html += `<div class="tried">Tried: ${st.w.map(esc).join(", ")}</div>`;
+      html += "</div>";
     }
     const area = $("questionArea");
     area.innerHTML = html;
+    area.querySelector("[data-mark]").addEventListener("click", toggleMark);
+    if (fx && fx.kind === "wrong" && $("numAnswer")) $("numAnswer").animate(
+      [{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(0)" }], 420);
+    if (!fx) area.closest(".exam-scroll").scrollTop = 0;
     area.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => {
       pending[qid] = b.dataset.choice;
       render();
@@ -158,11 +172,11 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     renderHistory(qid);
     $("desmosToggle").classList.toggle("d-none", q.subject !== "math");
     $("noteBtn").classList.toggle("d-none", q.subject !== "english");
-    $("markBtn").innerHTML = s.marked[qid] ? '<i class="bi bi-bookmark-fill"></i> Marked' : '<i class="bi bi-bookmark"></i> Mark';
     $("saveBtn").classList.toggle("d-none", !!s.saved);
     $("prevBtn").disabled = s.i === 0;
     $("nextBtn").disabled = s.i >= s.ids.length - 1;
-    SAT.renderMath(document.querySelector(".q-card"));
+    $("qpillText").textContent = `Question ${s.i + 1} of ${s.ids.length}`;
+    SAT.renderMath(document.querySelector(".exam-col"));
     if (done(st) && !reveals[qid]) loadSolution(qid);
   }
 
@@ -172,15 +186,14 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     let html = "";
     if (message) html += message;
     if (done(st) && r) {
-      const head = st.s ? (st.w.length ? '<div class="text-success fw-semibold mb-1"><i class="bi bi-check-circle"></i> Correct (after ' +
-        st.w.length + (st.w.length === 1 ? " wrong try" : " wrong tries") + ")</div>"
-        : '<div class="text-success fw-semibold mb-1"><i class="bi bi-check-circle"></i> Correct on the first try!</div>')
-        : '<div class="text-danger fw-semibold mb-1"><i class="bi bi-eye"></i> Answer shown (counts as incorrect)</div>';
-      html += `<div class="solution-box">${head}<div>Answer: <strong>${esc(r.key)}</strong></div>` +
-        (r.solution ? `<div class="q-text mt-2">${esc(r.solution)}</div>` : "") +
-        (r.mistakes && r.mistakes.length ? `<details class="mt-2"><summary class="small">Common mistakes</summary><ul class="small mt-2">` +
+      const ok = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.5"/></svg>';
+      const head = st.s ? `<div class="explain-head ok">${ok} ${st.w.length ? `Correct after ${st.w.length} wrong ${st.w.length === 1 ? "try" : "tries"}` : "Correct on the first try!"}</div>`
+        : '<div class="explain-head bad"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/></svg> Answer shown (counts as incorrect)</div>';
+      html += `<div class="explain">${head}<div class="key-line">Correct answer: <strong>${esc(r.key)}</strong></div>` +
+        (r.solution ? `<h4>Solution</h4><div class="q-text">${esc(r.solution)}</div>` : "") +
+        (r.mistakes && r.mistakes.length ? `<details><summary>Common mistakes</summary><ul>` +
           r.mistakes.map((m) => `<li><strong>${esc(m.show || m.answer)}</strong>: ${esc(m.why)}</li>`).join("") + "</ul></details>" : "") +
-        (r.desmos_steps && r.desmos_steps.length ? `<details class="mt-2"><summary class="small"><i class="bi bi-calculator"></i> Solve it with Desmos</summary><ol class="small mt-2">` +
+        (r.desmos_steps && r.desmos_steps.length ? `<details><summary>Solve it with Desmos</summary><ol>` +
           r.desmos_steps.map((x) => `<li>${esc(x)}</li>`).join("") + "</ol></details>" : "") + "</div>";
     }
     $("feedback").innerHTML = html;
@@ -190,23 +203,31 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   function renderNav() {
     $("navigator").innerHTML = s.ids.map((id, i) => {
       const st = s.st[id] || {};
-      const cls = ["nav-q", st.s ? "correct" : st.r ? "wrong" : (st.w || []).length ? "tried" : "",
+      const w = (st.w || []).length;
+      const cls = ["nav-q", st.s ? (w ? "mixed" : "correct") : st.r ? "wrong" : w ? "tried" : "",
                    s.marked[id] ? "marked" : "", i === s.i ? "current" : ""].join(" ");
       return `<button type="button" class="${cls}" data-go="${i}">${i + 1}</button>`;
     }).join("");
-    $("navigator").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(+b.dataset.go)));
-    const solved = s.ids.filter((id) => (s.st[id] || {}).s).length;
-    const first = s.ids.filter((id) => { const st = s.st[id] || {}; return st.s && !(st.w || []).length && !st.r; }).length;
-    $("sessionStats").textContent = `Solved ${solved}/${s.ids.length} · first try ${first}`;
+    $("navigator").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { nav.close(); go(+b.dataset.go); }));
+    const all = s.ids.map((id) => s.st[id] || {});
+    const first = all.filter((st) => st.s && !(st.w || []).length).length;
+    const mixed = all.filter((st) => st.s && (st.w || []).length).length;
+    const wrong = all.filter((st) => st.r).length;
+    $("sessionStats").innerHTML = `<span class="ok" title="Right on the first try"><i></i>✓ ${first}</span>` +
+      `<span class="mix" title="Right after retries"><i></i>${mixed}</span>` +
+      `<span class="bad" title="Answer shown"><i></i>✗ ${wrong}</span>` +
+      `<span title="Done">${first + mixed + wrong}/${s.ids.length}</span>`;
+    $("navPopTitle").textContent = s.title || "Practice";
   }
 
   function renderHistory(qid) {
     const h = history[qid] || [];
-    $("attemptsPanel").classList.toggle("d-none", !h.length);
+    $("attemptsToggle").classList.toggle("d-none", !h.length);
+    if (!h.length) $("attemptsPanel").classList.remove("open");
     $("attemptsList").innerHTML = h.slice().reverse().map((a) =>
-      `<div class="history-row"><span>${a.revealed ? '<i class="bi bi-eye text-danger"></i> revealed' : a.ok ?
-        '<i class="bi bi-check-lg text-success"></i>' : '<i class="bi bi-x-lg text-danger"></i>'} ${esc(a.answer || "")}</span>` +
-      `<span class="text-muted">${a.seconds ? a.seconds + " s" : ""}</span><span class="text-muted ms-auto">${new Date(a.at).toLocaleString()}</span></div>`).join("");
+      `<div class="history-row"><span class="${a.ok ? "h-ok" : "h-bad"}">${a.revealed ? "shown" : a.ok ? "✓" : "✗"}</span>` +
+      `<span>${esc(a.answer || "")}</span><span class="muted">${a.seconds ? a.seconds + " s" : ""}</span>` +
+      `<span class="muted ms-auto">${new Date(a.at).toLocaleString()}</span></div>`).join("");
   }
 
   function go(i) {
@@ -220,9 +241,9 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   async function check() {
     const qid = s.ids[s.i];
     const answer = (pending[qid] || "").trim();
-    if (!answer) { renderFeedback(qid, '<div class="text-muted">Choose or type an answer first.</div>'); return; }
+    if (!answer) { renderFeedback(qid, '<div class="feedback-msg muted">Choose or type an answer first.</div>'); return; }
     const st = stateOf(qid);
-    if (st.w.includes(answer)) { renderFeedback(qid, '<div class="text-warning">You already tried this answer.</div>'); return; }
+    if (st.w.includes(answer)) { renderFeedback(qid, '<div class="feedback-msg warn">You already tried this answer.</div>'); return; }
     $("checkBtn").disabled = true;
     try {
       const r = await SAT.api(urls.check, { body: { qid, answer, seconds: Math.round((Date.now() - shownAt) / 1000) } });
@@ -232,15 +253,18 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
         st.a = answer;
         reveals[qid] = r;
         delete pending[qid];
+        flash = { qid, kind: "right" };
       } else {
         st.w.push(answer);
+        flash = { qid, kind: "wrong", answer };
       }
       shownAt = Date.now();
       persist();
       render();
-      if (!r.correct) renderFeedback(qid, '<div class="alert alert-danger py-2 mb-0"><i class="bi bi-x-circle"></i> Incorrect. Try again.</div>');
+      if (!r.correct) renderFeedback(qid, '<div class="feedback-msg bad">✗ Not quite. Try again, or show the answer.</div>');
+      $("feedback").scrollIntoView({ block: "nearest", behavior: "smooth" });
     } catch (e) {
-      renderFeedback(qid, `<div class="text-danger">${esc((e.data && e.data.error) || "Could not check. Try again.")}</div>`);
+      renderFeedback(qid, `<div class="feedback-msg bad">${esc((e.data && e.data.error) || "Could not check. Try again.")}</div>`);
     } finally {
       $("checkBtn").disabled = false;
     }
@@ -257,7 +281,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       persist();
       render();
     } catch (e) {
-      renderFeedback(qid, '<div class="text-danger">Could not load the answer. Try again.</div>');
+      renderFeedback(qid, '<div class="feedback-msg bad">Could not load the answer. Try again.</div>');
     }
   }
 
@@ -272,17 +296,15 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   $("revealBtn").addEventListener("click", reveal);
   $("prevBtn").addEventListener("click", () => go(s.i - 1));
   $("nextBtn").addEventListener("click", () => go(s.i + 1));
-  $("markBtn").addEventListener("click", () => {
+  function toggleMark() {
     const qid = s.ids[s.i];
     if (s.marked[qid]) delete s.marked[qid]; else s.marked[qid] = true;
     persist();
     render();
-  });
-  $("desmosToggle").addEventListener("click", () => {
-    const panel = $("desmosPanel");
-    if (!panel.firstChild) panel.innerHTML = '<iframe title="Desmos calculator" src="https://www.desmos.com/testing/collegeboard/graphing" style="width:100%;height:100%;border:0"></iframe>';
-    panel.classList.toggle("open");
-  });
+  }
+  SAT.calculator();
+  $("attemptsToggle").addEventListener("click", () => $("attemptsPanel").classList.toggle("open"));
+  $("attemptsClose").addEventListener("click", () => $("attemptsPanel").classList.remove("open"));
 
   // ---------- vocabulary notes ----------
   const noteModal = new bootstrap.Modal($("noteModal"));
@@ -302,7 +324,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       await SAT.api(urls.notes, { body: { word: $("noteWord").value, meaning: $("noteMeaning").value,
                                           context: $("noteContext").value, qid: s.ids[s.i] } });
       noteModal.hide();
-      setSave(`Saved "${$("noteWord").value}" to Vocabulary`);
+      setSave(`Saved "${$("noteWord").value}" to My Notes`);
     } catch (err) {
       $("noteStatus").textContent = (err.data && err.data.error) || "Could not save.";
     }

@@ -46,6 +46,11 @@ class Profile(models.Model):
         return self.full_name or self.user.username
 
     @property
+    def initials(self):
+        parts = self.display_name.split()
+        return ''.join(p[0] for p in parts[:2]).upper() or '?'
+
+    @property
     def country_name(self):
         return geo.country_name(self.country)
 

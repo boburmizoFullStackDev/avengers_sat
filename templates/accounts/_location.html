@@ -1,6 +1,6 @@
-<div class="row">
-    <div class="col-md-6">{% include 'accounts/_field.html' with field=form.country label='Country' %}</div>
-    <div class="col-md-6 {% if not form.has_regions %}d-none{% endif %}" id="regionWrap">
+<div class="row-2">
+    <div>{% include 'accounts/_field.html' with field=form.country label='Country' %}</div>
+    <div class="{% if not form.has_regions %}d-none{% endif %}" id="regionWrap">
         {% include 'accounts/_field.html' with field=form.region label='Region' %}
     </div>
 </div>

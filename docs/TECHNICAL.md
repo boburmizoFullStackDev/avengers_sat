@@ -1,4 +1,4 @@
-# Avengers SAT: Technical Overview
+# zehncore: Technical Overview
 
 How the platform is built, how a request flows through it, how data is stored, and how to add content.
 For running it locally, see [README.md](../README.md). For the server, see [deploy/SERVER_SETUP.md](../deploy/SERVER_SETUP.md).
@@ -23,7 +23,7 @@ For running it locally, see [README.md](../README.md). For the server, see [depl
 | Web framework | Django 6.0.1, Python 3.12, function-based views, server-rendered templates |
 | Database | PostgreSQL on the server, SQLite locally (`USE_SQLITE=True`) |
 | Admin | django-jazzmin |
-| UI | Bootstrap 5 + Bootstrap Icons (CDN), [static/css/app.css](../static/css/app.css) |
+| UI | zehncore design system in [static/css/app.css](../static/css/app.css) (Inter + Source Serif 4, brand tokens at the top); Bootstrap 5 (CDN) only for modals and staff tables |
 | Math | KaTeX auto-render (CDN); `$...$` inline, `$$...$$` display |
 | Calculator | Desmos (College Board testing calculator, embedded as an iframe) |
 | Figures | Drawn on the server as inline SVG from JSON specs ([exams/figures/](../exams/figures/)); sympy evaluates functions |
@@ -82,7 +82,8 @@ Every page is a function-based view that renders a template extending `templates
 
 | Path | View | Who |
 |---|---|---|
-| `/` | `exams.home`: catalogue of mock tests for the student's subjects, with status | anyone |
+| `/` | `exams.home`: the student's dashboard (accuracy, stats, unfinished test, practice progress, recent results). No landing page: visitors are sent to `/login/` | student |
+| `/tests/` | `exams.mock_tests`: catalogue of mock tests for the student's subjects, with status and filters | student |
 | `/register/`, `/login/`, `/logout/` (POST) | accounts | anyone |
 | `/profile/`, `/profile/edit/`, `/password/change/` | accounts | student |
 | `/password/forgot/` | "message support" page (no email) | anyone |

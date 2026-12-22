@@ -67,7 +67,7 @@ class AnswerKeyLeakTests(Base):
                     self.assertNotIn(json.dumps(text)[1:41], body)
 
     def test_nothing_leaks_before_submitting(self):
-        pages = ['/', '/tests/sample-math/', '/tests/sample-math/take/']
+        pages = ['/', '/tests/', '/tests/sample-math/', '/tests/sample-math/take/']
         for url in pages:
             res = self.client.get(url, follow=True)
             self.assertEqual(res.status_code, 200, url)
@@ -163,7 +163,7 @@ class SubmissionTests(Base):
     def test_expired_timed_test_is_submitted_automatically(self):
         self.put_progress(answers={'sample-01': 'C'}, savedAt=ms(), startedAt=ms())
         TestProgress.objects.update(started_at=timezone.now() - timedelta(minutes=30))
-        res = self.client.get('/')
+        res = self.client.get('/tests/')
         self.assertEqual(res.status_code, 200)
         s = Submission.objects.get()
         self.assertTrue(s.auto_submitted)
@@ -173,7 +173,7 @@ class SubmissionTests(Base):
     def test_review_page(self):
         self.submit({**ALL_RIGHT, 'sample-02': '30'})
         res = self.client.get('/tests/sample-math/review/')
-        self.assertContains(res, '5 / 6')
+        self.assertContains(res, '5<small> / 6</small>', html=False)
         self.assertContains(res, 'you used the slope but forgot')  # the student's own mistake explained
         self.assertContains(res, 'Solve it with Desmos')
 
@@ -269,7 +269,30 @@ class ResultsPageTests(Base):
         PracticeSession.objects.create(user=self.user, subject='math', title='My algebra', question_ids=['x'])
         res = self.client.get('/results/')
         self.assertContains(res, 'Sample Math Test')
-        self.assertContains(res, '<strong>1</strong>/6', html=False)
-        self.assertContains(res, '2 <span class="text-muted small">of 2</span>', html=False)
+        self.assertContains(res, '1<small>/6</small>', html=False)
+        self.assertContains(res, 'rank 2 of 2')
         self.assertContains(res, 'My algebra')
         self.assertContains(self.client.get('/profile/'), 'Sample Math Test')
+
+
+class DashboardTests(Base):
+    def test_visitors_go_straight_to_log_in(self):
+        self.client.logout()
+        res = self.client.get('/')
+        self.assertRedirects(res, '/login/?next=/')
+        self.assertContains(self.client.get('/login/'), 'zehn<b>core</b>', html=False)
+
+    def test_dashboard_and_catalogue(self):
+        self.put_progress(answers={'sample-01': 'C'}, savedAt=1, startedAt=1)
+        res = self.client.get('/')
+        self.assertContains(res, 'Welcome back, ali')
+        self.assertContains(res, 'Continue: Sample Math Test')
+        self.assertContains(res, '1 of 6 answered')
+        self.assertContains(self.client.get('/tests/'), 'In progress')
+
+    def test_review_summary_by_skill(self):
+        self.submit({'sample-01': 'C'})
+        res = self.client.get('/tests/sample-math/review/')
+        self.assertContains(res, '1 correct')
+        self.assertContains(res, '5 omitted')
+        self.assertContains(res, 'Practice this skill')

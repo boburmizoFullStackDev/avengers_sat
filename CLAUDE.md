@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Avengers SAT is a Django 6.0.1 platform for SAT preparation (Math and Reading & Writing): timed and adaptive mock
+zehncore (zehncore.uz) is a Django 6.0.1 platform for SAT preparation (Math and Reading & Writing): timed and adaptive mock
 tests, a practice question bank, homework, vocabulary notes, results, a staff dashboard and a daily Telegram report.
 English only. Full technical description: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
@@ -35,7 +35,9 @@ python manage.py send_digest --dry-run       # print today's Telegram report
 - Views are function-based and small; logic lives in each app's `services.py` and the exams helper modules.
 - Templates are all in the root `templates/`; every page extends `base.html`. One global tag library,
   `exams/tags.py`, loaded as `{% load tags %}` (registered in `TEMPLATES['OPTIONS']['libraries']`).
-- Front end: Bootstrap 5 + KaTeX from CDN; `static/js/test.js` (test screen, autosave), `static/js/practice.js`
+- Front end: the zehncore design system in `static/css/app.css` (tokens from the logo: blue `#2B5BFF`, navy `#0F1D3A`,
+  yellow dot `#FFC247`; no purple, no pure black, never yellow text on white). Bootstrap 5 is kept only for modals and
+  staff tables; KaTeX from CDN. There is no landing page: `/` is the logged-in dashboard. Exam screens stay neutral (Bluebook style); `static/js/test.js` (test screen, autosave), `static/js/practice.js`
   (practice sessions), `static/js/common.js` (`SAT.api()` CSRF-aware fetch, `SAT.renderMath()`).
 - Content (questions, keys, figures) lives in `content/tests/<folder>/{meta,questions,key}.json` and is imported
   with `import_content`; nobody types questions into the admin.

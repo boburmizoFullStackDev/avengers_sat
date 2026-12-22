@@ -1,4 +1,4 @@
-"""Django settings for avengers_sat.
+"""Django settings for zehncore (zehncore.uz).
 
 Every secret and environment-specific value comes from `.env` (python-decouple).
 See `.env.example` for the list of names.
@@ -119,11 +119,11 @@ TELEGRAM_CHAT_ID = config('TELEGRAM_CHAT_ID', default='')
 CONTENT_DIR = BASE_DIR / 'content' / 'tests'
 
 JAZZMIN_SETTINGS = {
-    'site_title': 'Avengers SAT',
-    'site_header': 'Avengers SAT Admin',
-    'site_brand': 'Avengers SAT',
-    'welcome_sign': 'Welcome to the Avengers SAT admin',
-    'copyright': 'Avengers SAT',
+    'site_title': 'zehncore',
+    'site_header': 'zehncore admin',
+    'site_brand': 'zehncore',
+    'welcome_sign': 'Welcome to the zehncore admin',
+    'copyright': 'zehncore.uz',
     'search_model': ['auth.User'],
     'user_avatar': None,
     'topmenu_links': [

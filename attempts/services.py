@@ -291,6 +291,31 @@ def result_view(submission, review=None, grader=None):
             'routes': result['routes'], 'items': items}
 
 
+def result_summary(result):
+    """Counts (correct / wrong / omitted) and per-skill accuracy, weakest skill first, from a result_view()."""
+    from exams.models import Question
+
+    detail = result['detail']
+    info = {qid: (skill, subject) for qid, skill, subject in
+            Question.objects.filter(qid__in=[d['qid'] for d in detail]).values_list('qid', 'skill', 'subject')}
+    skills = {}
+    for d in detail:
+        skill, subject = info.get(d['qid'], ('', ''))
+        row = skills.setdefault(skill or 'Other', {'skill': skill or 'Other', 'subject': subject, 'n': 0, 'correct': 0})
+        row['n'] += 1
+        row['correct'] += bool(d['correct'])
+    for row in skills.values():
+        row['pct'] = round(100 * row['correct'] / row['n'])
+    correct = sum(bool(d['correct']) for d in detail)
+    omitted = sum(1 for d in detail if not d['given'])
+    return {
+        'correct': correct,
+        'wrong': len(detail) - correct - omitted,
+        'omitted': omitted,
+        'skills': sorted(skills.values(), key=lambda r: (r['pct'], r['skill'])),
+    }
+
+
 def rank_rows(rows):
     """Sort by higher score, then shorter time, then earlier submission. Equal scores share a rank."""
     rows.sort(key=lambda r: (-r['score'], r['submission'].duration_sec, r['submission'].submitted_at))

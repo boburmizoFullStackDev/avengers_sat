@@ -85,7 +85,7 @@ def day_stats(day=None):
 def build_report(day=None):
     s = day_stats(day)
     lines = [
-        f"Avengers SAT: daily report for {s['day']:%d %B %Y}",
+        f"zehncore: daily report for {s['day']:%d %B %Y}",
         '',
         f"New students: {s['signups']} (total {s['students']})",
         f"Active students: {s['active']}",

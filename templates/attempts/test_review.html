@@ -3,38 +3,127 @@
 {% block title %}{{ test.title }}: result{% endblock %}
 {% block page_title %}{{ test.title }}{% endblock %}
 {% block content %}
-<div class="row g-3 mb-4">
-    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
-        <div class="text-muted small">Score</div>
-        <div class="stat">{{ result.score }} / {{ result.total }}</div>
-        <div class="small text-muted">{{ result.score|percent:result.total }}% correct</div>
-    </div></div></div>
-    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
-        <div class="text-muted small">Time</div>
-        <div class="stat">{{ submission.duration_sec|duration }}</div>
-        <div class="small text-muted">
-            {% if submission.overtime %}<span class="text-danger">over the time limit</span>{% elif submission.auto_submitted %}submitted when time ran out{% else %}&nbsp;{% endif %}
+<a class="back-link no-print" href="{% url 'results' %}">← Results</a>
+<div class="print-only" style="margin-bottom:12px">{% include 'partials/logo.html' with sub='zehncore.uz' %}</div>
+
+<section class="score-head rise">
+    <div class="kicker">Your score · {{ test.title }}</div>
+    <div class="score-big">{{ result.score }}<small> / {{ result.total }}</small></div>
+    <div class="score-sub">{{ result.score|percent:result.total }}% correct · rank {{ rank }} of {{ of }}</div>
+
+    <div class="tiles">
+        <div class="tile"><small>Time</small><b>{{ submission.duration_sec|duration }}</b>
+            {% if submission.overtime %}<span class="bad-t">over the time limit</span>{% elif submission.auto_submitted %}<span class="muted" style="font-size:12px">time ran out</span>{% endif %}</div>
+        <div class="tile"><small>Rank</small><b>{{ rank }}</b> <span class="muted">of {{ of }}</span></div>
+        <div class="tile"><small>Submitted</small><b style="font-size:16px">{{ submission.submitted_at|date:'j M Y, H:i' }}</b></div>
+        {% for section, route in result.routes.items %}
+        <div class="tile"><small>{{ section|upper }} module 2</small><b style="font-size:16px">{{ route|capfirst }}</b></div>
+        {% endfor %}
+    </div>
+
+    <div class="actions no-print">
+        {% if result.items %}<button type="button" class="zb zb-primary" data-open="0">Review questions</button>{% endif %}
+        <button type="button" class="zb zb-ghost" onclick="window.print()">Download PDF</button>
+        <a href="{% url 'home' %}" class="zb zb-ghost">Back to dashboard</a>
+    </div>
+
+    <div class="sumbar" role="img" aria-label="{{ summary.correct }} correct, {{ summary.wrong }} wrong, {{ summary.omitted }} omitted">
+        <span class="s-ok" style="width: {% widthratio summary.correct result.total 100 %}%"></span>
+        <span class="s-bad" style="width: {% widthratio summary.wrong result.total 100 %}%"></span>
+        <span class="s-none" style="width: {% widthratio summary.omitted result.total 100 %}%"></span>
+    </div>
+    <div class="sumlegend">
+        <span><i style="background:var(--good)"></i>{{ summary.correct }} correct</span>
+        <span><i style="background:var(--bad)"></i>{{ summary.wrong }} wrong</span>
+        <span><i style="background:#C3CADA"></i>{{ summary.omitted }} omitted</span>
+    </div>
+</section>
+
+<div class="section-title">By skill · weakest first</div>
+<div class="panel">
+    {% for s in summary.skills %}
+    <div class="skill-row" style="cursor:default">
+        <div class="sr-top">
+            <span>{{ s.skill }}</span>
+            <span>{{ s.correct }}/{{ s.n }} correct{% if s.pct < 100 and s.skill != 'Other' %} · <a class="no-print" href="{% url 'practice' %}?subject={{ s.subject }}&amp;skill={{ s.skill|urlencode }}">Practice this skill →</a>{% endif %}</span>
         </div>
-    </div></div></div>
-    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
-        <div class="text-muted small">Rank</div>
-        <div class="stat">{{ rank }} <span class="fs-6 text-muted">of {{ of }}</span></div>
-    </div></div></div>
-    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
-        <div class="text-muted small">Submitted</div>
-        <div class="fw-semibold">{{ submission.submitted_at|date:'j M Y, H:i' }}</div>
-        {% if result.routes %}<div class="small text-muted mt-1">{% for section, route in result.routes.items %}{{ section|upper }} Module 2: {{ route }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
-    </div></div></div>
+        <div class="bar {% if s.pct >= 70 %}good{% elif s.pct >= 40 %}mid{% else %}low{% endif %}"><span style="--p: {{ s.pct }}"></span></div>
+    </div>
+    {% endfor %}
 </div>
 
 {% if result.items %}
-    <div class="card mb-3"><div class="card-body py-2">
-        <div class="navigator">
-        {% for item in result.items %}<a href="#q-{{ item.question.qid }}" class="nav-q d-inline-flex align-items-center justify-content-center text-decoration-none {% if item.correct %}correct{% elif item.given %}wrong{% endif %}">{{ forloop.counter }}</a>{% endfor %}
+<div class="section-title">Questions</div>
+<div class="rtable">
+    <div class="rrow head"><span>Question</span><span>Correct answer</span><span>Your answer</span><span></span></div>
+    {% for item in result.items %}
+    <div class="rrow">
+        <div class="rq">Question {{ forloop.counter }} <span class="diff diff-{{ item.question.difficulty }}">{{ item.question.get_difficulty_display }}</span>
+            {% if item.question.skill %}<small>{{ item.question.skill }}</small>{% endif %}</div>
+        <div class="rcell"><small>Correct answer</small><b class="ok">{{ item.key }}</b></div>
+        <div class="rcell"><small>Your answer</small>{% if item.given %}<b class="{% if item.correct %}ok{% else %}bad{% endif %}">{{ item.given }}</b>{% else %}<b class="omit">Omitted</b>{% endif %}</div>
+        <button type="button" class="zb zb-dark zb-sm no-print" data-open="{{ forloop.counter0 }}">Review →</button>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="modal fade rv-modal" id="reviewModal" tabindex="-1" aria-labelledby="rvTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content">
+            <div class="rv-head">
+                <h2 id="rvTitle">Question 1</h2>
+                <div class="rv-tools">
+                    <button type="button" id="rvPrev">← Prev</button>
+                    <button type="button" id="rvNext">Next →</button>
+                    <button type="button" id="rvHide" aria-pressed="false">Hide answers</button>
+                    <span class="count" id="rvCount"></span>
+                    <button type="button" class="x" data-bs-dismiss="modal" aria-label="Close">&times;</button>
+                </div>
+            </div>
+            <div class="modal-body rv-body" id="rvBody">
+                {% include 'attempts/_review_items.html' %}
+            </div>
+            <div class="rv-foot"><span><kbd>←</kbd> <kbd>→</kbd> previous / next</span><span><kbd>Esc</kbd> close</span></div>
         </div>
-    </div></div>
-    {% include 'attempts/_review_items.html' %}
+    </div>
+</div>
 {% else %}
-    <div class="alert alert-info">Answers and explanations for this test are not shown.</div>
+<div class="notice mt-4">Answers and explanations for this test are not shown.</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+{% if result.items %}
+<script>
+(function () {
+  const el = document.getElementById("reviewModal");
+  const modal = new bootstrap.Modal(el);
+  const items = [...el.querySelectorAll(".rv-item")];
+  const $ = (id) => document.getElementById(id);
+  let i = 0;
+  function show(n) {
+    i = Math.max(0, Math.min(n, items.length - 1));
+    items.forEach((x, k) => x.classList.toggle("on", k === i));
+    $("rvTitle").textContent = items[i].dataset.title;
+    $("rvCount").textContent = `${i + 1} / ${items.length}`;
+    $("rvPrev").disabled = i === 0;
+    $("rvNext").disabled = i === items.length - 1;
+    $("rvBody").scrollTop = 0;
+    SAT.renderMath(items[i]);
+  }
+  document.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => { show(+b.dataset.open); modal.show(); }));
+  $("rvPrev").addEventListener("click", () => show(i - 1));
+  $("rvNext").addEventListener("click", () => show(i + 1));
+  $("rvHide").addEventListener("click", () => {
+    const on = $("rvBody").classList.toggle("hide-answers");
+    $("rvHide").textContent = on ? "Show answers" : "Hide answers";
+    $("rvHide").setAttribute("aria-pressed", on);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!el.classList.contains("show")) return;
+    if (e.key === "ArrowLeft") show(i - 1);
+    if (e.key === "ArrowRight") show(i + 1);
+  });
+})();
+</script>
 {% endif %}
 {% endblock %}

@@ -1,10 +1,9 @@
-<div class="mb-3">
-    <label class="form-label d-block">Subjects</label>
-    {% for choice in form.subjects %}
-        <div class="form-check form-check-inline">
-            {{ choice.tag }}
-            <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
-        </div>
-    {% endfor %}
-    {% for error in form.subjects.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+<div class="field">
+    <span class="zlabel">Subjects <span class="muted" style="font-weight:500">· choose one or both</span></span>
+    <div class="check-pills">
+        {% for choice in form.subjects %}
+        <label class="check-pill">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label>
+        {% endfor %}
+    </div>
+    {% for error in form.subjects.errors %}<div class="err">{{ error }}</div>{% endfor %}
 </div>
