@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+            <h1 class="h4 mb-4">Log in</h1>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+                {% if form.errors %}<div class="alert alert-danger">Wrong username or password.</div>{% endif %}
+                {% include 'accounts/_field.html' with field=form.username label='Username' %}
+                {% include 'accounts/_field.html' with field=form.password label='Password' %}
+                <button class="btn btn-primary w-100">Log in</button>
+            </form>
+            <div class="d-flex justify-content-between mt-3">
+                <a href="{% url 'password_forgot' %}">Forgot password?</a>
+                <a href="{% url 'register' %}">Create an account</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

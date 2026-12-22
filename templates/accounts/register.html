@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Create an account{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+            <h1 class="h4 mb-1">Create an account</h1>
+            <p class="text-muted mb-4">SAT Math and Reading &amp; Writing practice, mock tests and homework.</p>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+                {% include 'accounts/_field.html' with field=form.full_name label='Full name' %}
+                <div class="row">
+                    <div class="col-md-6">{% include 'accounts/_field.html' with field=form.username label='Username' %}</div>
+                    <div class="col-md-6">{% include 'accounts/_field.html' with field=form.email label='Email' %}</div>
+                </div>
+                <div class="row">
+                    <div class="col-md-6">{% include 'accounts/_field.html' with field=form.password1 label='Password' %}</div>
+                    <div class="col-md-6">{% include 'accounts/_field.html' with field=form.password2 label='Repeat password' %}</div>
+                </div>
+                {% include 'accounts/_location.html' %}
+                {% include 'accounts/_subjects.html' %}
+                <button class="btn btn-primary w-100">Create account</button>
+            </form>
+            <p class="text-center mt-3 mb-0">Already have an account? <a href="{% url 'login' %}">Log in</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/regions.js' %}"></script>{% endblock %}
