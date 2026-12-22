@@ -6,8 +6,8 @@
 <form method="post">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">
-    {% if form.errors %}<div class="auth-err">Wrong username or password.</div>{% endif %}
-    {% include 'accounts/_field.html' with field=form.username label='Username' %}
+    {% if form.errors %}<div class="auth-err">Wrong Gmail or password.</div>{% endif %}
+    {% include 'accounts/_field.html' with field=form.username label='Gmail' %}
     {% include 'accounts/_field.html' with field=form.password label='Password' %}
     <button class="zb zb-primary zb-block">Log in</button>
 </form>

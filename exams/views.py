@@ -55,8 +55,11 @@ def home(request):
     if profile.test_date:
         days_left = (profile.test_date - timezone.localdate()).days
 
+    hour = timezone.localtime().hour
+    greeting = 'Good morning' if 5 <= hour < 12 else 'Good afternoon' if 12 <= hour < 17 else 'Good evening'
     return render(request, 'exams/home.html', {
         'profile': profile,
+        'greeting': greeting,
         'today': timezone.localdate(),
         'accuracy': round(100 * first_try / tried) if tried else 0,
         'tried': tried,

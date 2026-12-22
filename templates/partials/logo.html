@@ -1,3 +1,3 @@
-{# The zehncore logo, built in SVG (no image). Options: size='lg'|'xl', word=False, sub='...' #}
-<span class="zc-mark{% if size %} {{ size }}{% endif %}" aria-hidden="true">{% include 'partials/z.html' %}</span>{% if word is not False %}
+{# The zehncore logo in SVG. variant: '' (blue tile, white Z) | 'light' (light tile, blue Z) | 'navy'. size: 'lg' | 'xl'. word=False hides the wordmark. #}
+<span class="zc-mark{% if variant %} {{ variant }}{% endif %}{% if size %} {{ size }}{% endif %}" aria-hidden="true">{% include 'partials/z.html' %}</span>{% if word is not False %}
 <span class="zc-text"><span class="zc-word">zehn<b>core</b></span>{% if sub %}<span class="zc-sub d-block">{{ sub }}</span>{% endif %}</span>{% endif %}

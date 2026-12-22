@@ -27,10 +27,10 @@ def register(request):
         form = RegisterForm(request.POST)
         if form.is_valid():
             user = form.save()
-            auth_login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+            auth_login(request, user, backend='accounts.backends.EmailOrUsernameBackend')
             messages.success(request, f'Welcome, {user.profile.display_name}! Your account is ready.')
             response = redirect('home')
-            response.set_cookie(LAST_USERNAME_COOKIE, user.username, max_age=60 * 60 * 24 * 365, samesite='Lax')
+            response.set_cookie(LAST_USERNAME_COOKIE, user.email or user.username, max_age=60 * 60 * 24 * 365, samesite='Lax')
             return response
     else:
         form = RegisterForm()
@@ -46,11 +46,13 @@ def login_view(request):
             user = form.get_user()
             auth_login(request, user)
             response = redirect(_next_url(request))
-            response.set_cookie(LAST_USERNAME_COOKIE, user.username, max_age=60 * 60 * 24 * 365, samesite='Lax')
+            response.set_cookie(LAST_USERNAME_COOKIE, user.email or user.username, max_age=60 * 60 * 24 * 365, samesite='Lax')
             return response
     else:
         form = AuthenticationForm(request, initial={'username': request.COOKIES.get(LAST_USERNAME_COOKIE, '')})
-    form.fields['username'].widget.attrs.update({'class': 'form-control', 'autofocus': True})
+    form.fields['username'].label = 'Gmail'
+    form.fields['username'].widget.attrs.update({'class': 'form-control', 'autofocus': True, 'inputmode': 'email',
+                                                 'autocomplete': 'email', 'placeholder': 'name@gmail.com'})
     form.fields['password'].widget.attrs.update({'class': 'form-control'})
     if form.initial.get('username'):
         form.fields['password'].widget.attrs['autofocus'] = True
@@ -118,3 +120,26 @@ def regions_json(request, country_code):
     if not geo.is_valid_country(code):
         return JsonResponse({'error': 'Unknown country'}, status=404)
     return JsonResponse({'country': code, 'regions': [{'code': c, 'name': n} for c, n in geo.regions(code)]})
+
+
+@require_POST
+@login_required
+def api_exam_date(request):
+    """POST {"date": "YYYY-MM-DD" | ""}: the student's SAT date, used by the dashboard countdown."""
+    import datetime
+    import json
+
+    from django.utils import timezone
+
+    try:
+        raw = (json.loads(request.body.decode('utf-8') or '{}').get('date') or '').strip()
+        day = datetime.date.fromisoformat(raw) if raw else None
+    except (ValueError, AttributeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Send a date as YYYY-MM-DD.'}, status=400)
+    today = timezone.localdate()
+    if day and not today <= day <= today + datetime.timedelta(days=3 * 365):
+        return JsonResponse({'error': 'Choose a date from today up to three years ahead.'}, status=400)
+    profile = request.user.profile
+    profile.test_date = day
+    profile.save(update_fields=['test_date'])
+    return JsonResponse({'date': day.isoformat() if day else ''})

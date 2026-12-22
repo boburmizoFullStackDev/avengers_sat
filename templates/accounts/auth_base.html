@@ -1,20 +1,40 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block body %}
 <div class="stage">
-    <svg class="stage-z" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5.5 5.5h13L5.5 18.5h13" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <div class="stage-inner">
-        <div class="auth-card">
-            <div class="auth-brand">
-                {% include 'partials/logo.html' with size='lg' word=False %}
-                <div>
-                    <div class="zc-word">zehn<b>core</b></div>
-                    <div class="tag">SAT preparation</div>
-                </div>
+    <svg class="stage-z" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5.5 5.8h13L5.5 18.2h13" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    {% if new_year %}{% include 'partials/stickers.html' with where='stage' %}{% endif %}
+    <div class="stage-grid">
+        <section class="pitch">
+            <div class="pitch-brand">{% include 'partials/logo.html' with variant='light' size='lg' word=False %}<span class="zc-word">zehn<b>core</b></span></div>
+            <h1>Reach your target <span>SAT score.</span></h1>
+            <p class="lead-z">Exam-style mock tests, a question bank with instant feedback, homework from your teacher and clear explanations, all in one calm place.</p>
+            <ul>
+                <li>{% include 'partials/icon.html' with name='tests' %}Timed mock tests that look and feel like the real exam</li>
+                <li>{% include 'partials/icon.html' with name='bank' %}Practice by skill, with a second try and full solutions</li>
+                <li>{% include 'partials/icon.html' with name='results' %}Score reports by skill, weakest first</li>
+                <li>{% include 'partials/icon.html' with name='calc' %}Built-in Desmos graphing calculator</li>
+            </ul>
+            <div class="preview" aria-hidden="true">
+                <div class="glass"><small>Linear functions</small><b>8/10</b><div class="mini-bar"><span style="width:80%"></span></div></div>
+                <div class="glass"><small>Exam countdown</small><b>73 days</b><div class="mini-bar"><span style="width:58%"></span></div></div>
             </div>
-            {% include 'partials/messages.html' %}
-            {% block card %}{% endblock %}
+        </section>
+        <div class="stage-inner">
+            <div class="auth-card">
+                <div class="auth-brand">
+                    {% include 'partials/logo.html' with size='lg' word=False %}
+                    <div>
+                        <div class="zc-word">zehn<b>core</b></div>
+                        <div class="tag">SAT preparation</div>
+                    </div>
+                </div>
+                {% include 'partials/messages.html' %}
+                {% block card %}{% endblock %}
+            </div>
+            <div class="auth-foot">zehncore.uz · SAT Math and Reading &amp; Writing</div>
         </div>
-        <div class="auth-foot">zehncore.uz · SAT Math and Reading &amp; Writing</div>
     </div>
 </div>
+{% if new_year %}<script src="{% static 'js/snow.js' %}" defer></script>{% endif %}
 {% endblock %}

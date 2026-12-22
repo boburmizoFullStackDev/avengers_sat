@@ -1,17 +1,17 @@
 {% extends 'base.html' %}
-{% load tags %}
+{% load static tags %}
 {% block title %}Dashboard{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
 {% block content %}
 <div class="rise">
 <section class="hero">
-    <div>
-        <div class="hero-date">{{ today|date:'l, j F' }}</div>
-        <h1>Welcome back, {{ profile.display_name }}</h1>
+    <div class="hero-main">
+        <div class="hero-date">{{ today|date:'l, F j' }}</div>
+        <h1>{{ greeting }}, {{ profile.display_name }}</h1>
         <div class="hero-chips">
             {% for s in profile.subject_labels %}<span>{{ s }}</span>{% endfor %}
             {% if profile.target_score %}<span>Target {{ profile.target_score }}</span>{% endif %}
-            {% if days_left is not None and days_left >= 0 %}<span class="dot-tag">SAT in {{ days_left }} day{{ days_left|pluralize }}</span>{% endif %}
+            {% if tried %}<span>{{ accuracy }}% first-try accuracy</span>{% endif %}
         </div>
         <div class="hero-actions">
             <a href="{% url 'practice' %}" class="zb zb-light">Practice questions</a>
@@ -22,9 +22,24 @@
             {% endif %}
         </div>
     </div>
-    <div class="big-ring" style="--p: {{ accuracy }}" role="img" aria-label="First-try accuracy {{ accuracy }}%">
-        <div><b>{{ accuracy }}%</b><small>{% if tried %}first-try accuracy{% else %}solve a question to start{% endif %}</small></div>
+    {% include 'partials/hero_art.html' %}
+</section>
+
+<section class="panel countdown" id="countdown" data-date="{{ profile.test_date|date:'Y-m-d' }}" data-url="{% url 'api_exam_date' %}">
+    <label class="cd-pill" title="Change your exam date">
+        {% include 'partials/icon.html' with name='calendar' %}
+        <span id="cdLabel">{% if profile.test_date %}Exam date: {{ profile.test_date|date:'j F Y' }}{% else %}Set your exam date{% endif %}</span>
+        <svg class="updown" viewBox="0 0 12 16" aria-hidden="true"><path d="M3 6l3-3 3 3M3 10l3 3 3-3"/></svg>
+        <input type="date" id="cdInput" value="{{ profile.test_date|date:'Y-m-d' }}" min="{{ today|date:'Y-m-d' }}" aria-label="Exam date">
+    </label>
+    <div class="cd-grid" role="timer" aria-live="off">
+        <div class="cd-unit"><b id="cdDays">--</b><small>Days</small></div><i class="cd-sep"></i>
+        <div class="cd-unit"><b id="cdHours">--</b><small>Hours</small></div><i class="cd-sep"></i>
+        <div class="cd-unit"><b id="cdMinutes">--</b><small>Minutes</small></div><i class="cd-sep"></i>
+        <div class="cd-unit"><b id="cdSeconds">--</b><small>Seconds</small></div>
     </div>
+    <div class="cd-note" id="cdNote">{% if not profile.test_date %}Pick the day you sit the SAT and we'll count down to it.{% endif %}</div>
+    <div class="err text-center" id="cdError"></div>
 </section>
 
 <section class="stats">
@@ -41,22 +56,16 @@
         <span class="stat-icon">{% include 'partials/icon.html' with name='check' %}</span>
     </div>
     <div class="stat-tile t3">
-        <div class="stat-label">First try</div>
-        <div class="stat-value">{{ first_try }}</div>
-        <div class="stat-note">right without a retry</div>
-        <span class="stat-icon">{% include 'partials/icon.html' with name='bolt' %}</span>
+        <div class="stat-label">Accuracy</div>
+        <div class="stat-value">{{ accuracy }}<small>%</small></div>
+        <div class="stat-note">{{ first_try }} right on the first try</div>
+        <span class="stat-icon">{% include 'partials/icon.html' with name='target' %}</span>
     </div>
     <div class="stat-tile t4">
-        {% if days_left is not None and days_left >= 0 %}
-        <div class="stat-label">SAT day</div>
-        <div class="stat-value">{{ days_left }}</div>
-        <div class="stat-note">day{{ days_left|pluralize }} left · {{ profile.test_date|date:'j M' }}</div>
-        {% else %}
         <div class="stat-label">Saved sessions</div>
         <div class="stat-value">{{ sessions_count }}</div>
-        <div class="stat-note"><a href="{% url 'profile_edit' %}">Set your SAT date</a></div>
-        {% endif %}
-        <span class="stat-icon">{% include 'partials/icon.html' with name='calendar' %}</span>
+        <div class="stat-note">in Results</div>
+        <span class="stat-icon">{% include 'partials/icon.html' with name='bolt' %}</span>
     </div>
 </section>
 
@@ -118,8 +127,51 @@
 </div>
 </div>
 {{ user.pk|json_script:'user-id' }}
+{% if new_year %}{% include 'partials/stickers.html' with where='app' %}{% endif %}
 {% endblock %}
 {% block extra_js %}
+{% if new_year %}<script src="{% static 'js/snow.js' %}"></script>{% endif %}
+<script>
+(function () {
+  // Exam countdown to 08:00 Tashkent time (UTC+5) on the exam day; the pill changes the date.
+  const box = document.getElementById("countdown");
+  const input = document.getElementById("cdInput");
+  const ids = ["cdDays", "cdHours", "cdMinutes", "cdSeconds"].map((id) => document.getElementById(id));
+  const fmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  let target = null;
+  function setDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+    target = m ? Date.UTC(+m[1], +m[2] - 1, +m[3], 3, 0, 0) : null;
+    document.getElementById("cdLabel").textContent = m ? `Exam date: ${fmt.format(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])))}` : "Set your exam date";
+    document.getElementById("cdNote").textContent = m ? "" : "Pick the day you sit the SAT and we'll count down to it.";
+    tick();
+  }
+  function tick() {
+    if (!target) { ids.forEach((el) => { el.textContent = "--"; }); return; }
+    let s = Math.max(0, Math.floor((target - Date.now()) / 1000));
+    const parts = [Math.floor(s / 86400), Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60];
+    ids.forEach((el, i) => { const v = String(parts[i]).padStart(2, "0"); if (el.textContent !== v) el.textContent = v; });
+    if (s === 0) document.getElementById("cdNote").textContent = "Good luck today! You've got this.";
+  }
+  box.querySelector(".cd-pill").addEventListener("click", (e) => {
+    if (e.target === input) return;
+    e.preventDefault();
+    try { input.showPicker(); } catch (err) { input.focus(); }
+  });
+  input.addEventListener("change", async () => {
+    const err = document.getElementById("cdError");
+    err.textContent = "";
+    try {
+      const r = await SAT.api(box.dataset.url, { body: { date: input.value } });
+      setDate(r.date);
+    } catch (x) {
+      err.textContent = (x.data && x.data.error) || "Could not save the date. Try again.";
+    }
+  });
+  setDate(box.dataset.date);
+  setInterval(tick, 1000);
+})();
+</script>
 <script>
 (function () {
   const box = document.getElementById("localSession");

@@ -49,7 +49,7 @@
                 </form>
             </div>
             <div class="credit">
-                <div class="credit-name">zehncore</div>
+                <div class="credit-head">{% include 'partials/logo.html' with variant='light' word=False %}<div class="credit-name">zehncore</div></div>
                 <div class="credit-line">SAT Math and Reading &amp; Writing</div>
                 <a href="https://zehncore.uz" rel="noopener">zehncore.uz</a>
             </div>
@@ -63,6 +63,7 @@
     <div class="main">
         <header class="mtop">
             <button class="icon-btn" type="button" id="drawerOpen" aria-label="Open the menu">{% include 'partials/icon.html' with name='menu' %}</button>
+            <a href="{% url 'home' %}" aria-label="zehncore home" class="d-flex">{% include 'partials/logo.html' with word=False %}</a>
             <span class="mtop-title">{% block page_title %}zehncore{% endblock %}</span>
         </header>
         <main class="view">

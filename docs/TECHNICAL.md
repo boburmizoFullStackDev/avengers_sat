@@ -132,8 +132,15 @@ and the CSRF token (`X-CSRFToken`, sent by `SAT.api()` in `static/js/common.js`)
 
 Plain `django.contrib.auth` with sessions. No email verification, no social login.
 
-- **Register**: full name, username, email (unique), password ×2, country, region, subjects. Logs in at once.
-- **Login** remembers the last username in a `last_username` cookie (1 year).
+- **Register**: full name, Gmail (`@gmail.com` / `@googlemail.com`, unique, stored lower-case), password ×2, country,
+  region, subjects. There is no username field: `User.username` is set to the Gmail. Logs in at once.
+- **Login** is by Gmail (any letter case) through `accounts.backends.EmailOrUsernameBackend`; staff accounts made with
+  `createsuperuser` can still use their username. The last Gmail is remembered in a `last_username` cookie (1 year).
+- Changing the Gmail in Edit profile changes the login too (students must keep a Gmail; staff may use any email).
+- **Exam countdown**: the dashboard counts down to 08:00 Tashkent time on `Profile.test_date`; the student changes the
+  date from the dashboard (`POST /api/profile/exam-date/`, today to three years ahead, or empty to clear).
+- **New Year mode** (`core.context_processors.season`): from 1 December to 15 January the dashboard and the log-in /
+  register pages show falling ❄ (`static/js/snow.js`) and six SVG stickers (`templates/partials/sticker.html`).
 - **Forgot password**: there is no email. The student messages support; staff set a new password
   on `/dashboard/student/<id>/` (`SetPasswordForm`). Staff can reset students only; the admin can also reset staff.
   Nobody can reset a superuser's password here.

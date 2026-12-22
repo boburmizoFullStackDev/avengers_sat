@@ -11,4 +11,5 @@ urlpatterns = [
     path('password/change/', password_change, name='password_change'),
     path('password/forgot/', password_forgot, name='password_forgot'),
     path('accounts/regions/<str:country_code>/', regions_json, name='regions_json'),
+    path('api/profile/exam-date/', api_exam_date, name='api_exam_date'),
 ]

@@ -8,10 +8,7 @@
     {% csrf_token %}
     {% for error in form.non_field_errors %}<div class="auth-err">{{ error }}</div>{% endfor %}
     {% include 'accounts/_field.html' with field=form.full_name label='Full name' %}
-    <div class="row-2">
-        <div>{% include 'accounts/_field.html' with field=form.username label='Username' %}</div>
-        <div>{% include 'accounts/_field.html' with field=form.email label='Email' %}</div>
-    </div>
+    {% include 'accounts/_field.html' with field=form.email label='Gmail' %}
     {% include 'accounts/_location.html' %}
     {% include 'accounts/_subjects.html' %}
     <div class="row-2">

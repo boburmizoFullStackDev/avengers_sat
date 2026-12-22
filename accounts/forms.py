@@ -4,12 +4,21 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import InMemoryUploadedFile
+from django.db.models import Q
 
 from . import geo
 from .models import SUBJECT_CHOICES, Profile
 
 MAX_PHOTO_BYTES = 200 * 1024
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+GMAIL_DOMAINS = ('gmail.com', 'googlemail.com')
+
+
+def clean_gmail(value):
+    email = (value or '').strip().lower()
+    if email.rsplit('@', 1)[-1] not in GMAIL_DOMAINS:
+        raise forms.ValidationError('Use your Gmail address (name@gmail.com).')
+    return email
 
 
 class LocationMixin:
@@ -42,26 +51,31 @@ class LocationMixin:
 
 class RegisterForm(LocationMixin, UserCreationForm):
     full_name = forms.CharField(max_length=200, widget=forms.TextInput(attrs={'class': 'form-control', 'autocomplete': 'name'}))
-    email = forms.EmailField(widget=forms.EmailInput(attrs={'class': 'form-control', 'autocomplete': 'email'}))
+    email = forms.EmailField(widget=forms.EmailInput(attrs={'class': 'form-control', 'autocomplete': 'email',
+                                                            'placeholder': 'name@gmail.com'}))
     subjects = forms.MultipleChoiceField(choices=SUBJECT_CHOICES, widget=forms.CheckboxSelectMultiple,
                                          initial=['math', 'english'])
 
     class Meta:
         model = User
-        fields = ('full_name', 'username', 'email')
+        fields = ('full_name', 'email')  # the Gmail is the login; the username is set to it on save
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._setup_location()
-        for name in ('username', 'password1', 'password2'):
+        for name in ('password1', 'password2'):
             self.fields[name].widget.attrs['class'] = 'form-control'
         self.fields['password1'].help_text = 'At least 8 characters, not only digits.'
 
     def clean_email(self):
-        email = self.cleaned_data['email'].strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError('An account with this email already exists.')
+        email = clean_gmail(self.cleaned_data['email'])
+        if User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exists():
+            raise forms.ValidationError('An account with this Gmail already exists. Log in instead.')
         return email
+
+    def _post_clean(self):
+        self.instance.username = self.cleaned_data.get('email') or ''
+        super()._post_clean()
 
     def clean(self):
         return self.clean_location(super().clean())
@@ -69,6 +83,7 @@ class RegisterForm(LocationMixin, UserCreationForm):
     def save(self, commit=True):
         user = super().save(commit=False)
         user.email = self.cleaned_data['email']
+        user.username = self.cleaned_data['email']
         if commit:
             user.save()
             profile = user.profile
@@ -115,8 +130,15 @@ class ProfileForm(LocationMixin, forms.ModelForm):
 
     def clean_email(self):
         email = (self.cleaned_data.get('email') or '').strip().lower()
-        if email and User.objects.filter(email__iexact=email).exclude(pk=self.instance.user_id).exists():
-            raise forms.ValidationError('Another account uses this email.')
+        if not email:
+            if self.instance.user.is_staff:
+                return email
+            raise forms.ValidationError('Your Gmail is how you log in, so it is required.')
+        if not self.instance.user.is_staff:
+            email = clean_gmail(email)
+        taken = User.objects.filter(Q(email__iexact=email) | Q(username__iexact=email)).exclude(pk=self.instance.user_id)
+        if taken.exists():
+            raise forms.ValidationError('Another account uses this Gmail.')
         return email
 
     def clean_image(self):
@@ -138,9 +160,12 @@ class ProfileForm(LocationMixin, forms.ModelForm):
         if commit:
             profile.save()
             email = self.cleaned_data.get('email')
-            if email is not None and email != profile.user.email:
-                profile.user.email = email
-                profile.user.save(update_fields=['email'])
+            user = profile.user
+            if email is not None and email != user.email:
+                if user.username == user.email:  # accounts made with a Gmail keep username == Gmail
+                    user.username = email or user.username
+                user.email = email
+                user.save(update_fields=['email', 'username'])
         return profile
 
 

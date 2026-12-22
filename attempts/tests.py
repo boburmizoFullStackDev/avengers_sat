@@ -285,7 +285,8 @@ class DashboardTests(Base):
     def test_dashboard_and_catalogue(self):
         self.put_progress(answers={'sample-01': 'C'}, savedAt=1, startedAt=1)
         res = self.client.get('/')
-        self.assertContains(res, 'Welcome back, ali')
+        self.assertContains(res, ', ali</h1>', html=False)
+        self.assertContains(res, 'id="countdown"', html=False)
         self.assertContains(res, 'Continue: Sample Math Test')
         self.assertContains(res, '1 of 6 answered')
         self.assertContains(self.client.get('/tests/'), 'In progress')
@@ -296,3 +297,27 @@ class DashboardTests(Base):
         self.assertContains(res, '1 correct')
         self.assertContains(res, '5 omitted')
         self.assertContains(res, 'Practice this skill')
+
+
+class ExamDateTests(Base):
+    def test_set_and_clear_exam_date(self):
+        from datetime import date, timedelta
+        day = (timezone.localdate() + timedelta(days=73)).isoformat()
+        res = self.client.post('/api/profile/exam-date/', json.dumps({'date': day}), content_type='application/json')
+        self.assertEqual(res.json(), {'date': day})
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.test_date.isoformat(), day)
+        self.assertContains(self.client.get('/'), f'data-date="{day}"', html=False)
+        past = self.client.post('/api/profile/exam-date/', json.dumps({'date': '2000-01-01'}), content_type='application/json')
+        self.assertEqual(past.status_code, 400)
+        self.client.post('/api/profile/exam-date/', json.dumps({'date': ''}), content_type='application/json')
+        self.user.profile.refresh_from_db()
+        self.assertIsNone(self.user.profile.test_date)
+
+    def test_new_year_season(self):
+        from datetime import date
+        from unittest import mock
+        from core.context_processors import season
+        for day, on in ((date(2026, 12, 22), True), (date(2027, 1, 15), True), (date(2027, 1, 16), False), (date(2027, 6, 1), False)):
+            with mock.patch('core.context_processors.timezone.localdate', return_value=day):
+                self.assertEqual(season(None)['new_year'], on, day)
