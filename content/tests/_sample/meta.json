@@ -1,0 +1,15 @@
+{
+  "slug": "sample-math",
+  "title": "Sample Math Test",
+  "subject": "math",
+  "kind": "mock",
+  "description": "A short sample test that shows every part of the platform: graphs, tables, number lines, geometry, graph choices and a grid-in.",
+  "minutes": 20,
+  "is_adaptive": false,
+  "show_review": true,
+  "order": 0,
+  "modules": [
+    {"order": 1, "name": "Module 1", "section": "math"},
+    {"order": 2, "name": "Module 2", "section": "math"}
+  ]
+}

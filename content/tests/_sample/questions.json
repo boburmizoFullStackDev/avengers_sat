@@ -1,0 +1,107 @@
+[
+  {
+    "qid": "sample-01",
+    "module": 1,
+    "order": 1,
+    "skill": "Nonlinear functions",
+    "difficulty": "easy",
+    "type": "mc",
+    "text": "The graph of $y = f(x)$ is shown. For what value of $x$ does $f(x)$ reach its minimum value?",
+    "figure": {
+      "type": "graph",
+      "x": [-2, 6], "y": [-3, 8], "grid": 1,
+      "plots": [
+        {"fn": "x^2 - 4*x + 3", "domain": [-1, 5], "label": "f"},
+        {"points": [[1, 0], [3, 0], [2, -1]], "label": true}
+      ]
+    },
+    "choices": [
+      {"id": "A", "text": "$-1$"},
+      {"id": "B", "text": "$1$"},
+      {"id": "C", "text": "$2$"},
+      {"id": "D", "text": "$3$"}
+    ]
+  },
+  {
+    "qid": "sample-02",
+    "module": 1,
+    "order": 2,
+    "skill": "Linear functions",
+    "difficulty": "medium",
+    "type": "num",
+    "text": "The table shows four values of $x$ and their corresponding values of $f(x)$ for the linear function $f$. What is the value of $f(10)$?",
+    "figure": {
+      "type": "table",
+      "headers": ["x", "f(x)"],
+      "rows": [[0, 5], [1, 8], [2, 11], [3, 14]]
+    },
+    "choices": []
+  },
+  {
+    "qid": "sample-03",
+    "module": 1,
+    "order": 3,
+    "skill": "Linear inequalities",
+    "difficulty": "easy",
+    "type": "mc",
+    "text": "Which inequality is represented by the number line shown?",
+    "figure": {
+      "type": "numberline",
+      "x": [-4, 6], "step": 1,
+      "rays": [{"from": 2, "dir": "right", "open": true}]
+    },
+    "choices": [
+      {"id": "A", "text": "$x > 2$"},
+      {"id": "B", "text": "$x \\ge 2$"},
+      {"id": "C", "text": "$x < 2$"},
+      {"id": "D", "text": "$x \\le 2$"}
+    ]
+  },
+  {
+    "qid": "sample-04",
+    "module": 2,
+    "order": 1,
+    "skill": "Right triangles",
+    "difficulty": "easy",
+    "type": "num",
+    "text": "In right triangle $ABC$ shown, $AB = 8$ and $BC = 6$. What is the length of $AC$?",
+    "figure": {
+      "type": "geometry",
+      "points": {"A": [8, 0], "B": [0, 0], "C": [0, 6]},
+      "polygons": [["A", "B", "C"]],
+      "sides": [
+        {"from": "A", "to": "B", "label": "8", "draw": false},
+        {"from": "B", "to": "C", "label": "6", "draw": false},
+        {"from": "C", "to": "A", "label": "?", "draw": false}
+      ],
+      "angles": [{"at": "B", "from": "A", "to": "C", "right": true}],
+      "not_to_scale": true
+    },
+    "choices": []
+  },
+  {
+    "qid": "sample-05",
+    "module": 2,
+    "order": 2,
+    "skill": "Linear equations in two variables",
+    "difficulty": "medium",
+    "type": "mc",
+    "text": "Which of the following is the graph of $y = -x + 2$ in the $xy$-plane?",
+    "choices": [
+      {"id": "A", "figure": {"type": "graph", "x": [-4, 4], "y": [-4, 4], "grid": 1, "width": 220, "height": 200, "numbers": false, "plots": [{"fn": "-x + 2"}]}},
+      {"id": "B", "figure": {"type": "graph", "x": [-4, 4], "y": [-4, 4], "grid": 1, "width": 220, "height": 200, "numbers": false, "plots": [{"fn": "x + 2"}]}},
+      {"id": "C", "figure": {"type": "graph", "x": [-4, 4], "y": [-4, 4], "grid": 1, "width": 220, "height": 200, "numbers": false, "plots": [{"fn": "-x - 2"}]}},
+      {"id": "D", "figure": {"type": "graph", "x": [-4, 4], "y": [-4, 4], "grid": 1, "width": 220, "height": 200, "numbers": false, "plots": [{"fn": "2 - 2x"}]}}
+    ]
+  },
+  {
+    "qid": "sample-06",
+    "module": 2,
+    "order": 3,
+    "skill": "Linear equations in one variable",
+    "difficulty": "easy",
+    "type": "num",
+    "text": "What value of $x$ satisfies the equation $4x + 3 = 17$?",
+    "choices": []
+  }
+]
