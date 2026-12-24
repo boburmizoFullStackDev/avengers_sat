@@ -1,13 +1,19 @@
-"""Low-level SVG helpers shared by every figure type: one style for all figures."""
+"""Low-level SVG helpers shared by every figure type: one style for all figures.
+
+The style follows the official digital SAT (Bluebook): black and grey only, serif text, thin black grid
+lines, plain-weight titles, and series told apart by shade, dash pattern and marker shape, never by colour.
+"""
 import math
 from html import escape
 
-FONT = "font-family='Helvetica, Arial, sans-serif'"
-INK = '#111827'
-GRID = '#e5e7eb'
-AXIS = '#374151'
-SERIES = ['#1d4ed8', '#b91c1c', '#047857', '#b45309', '#6d28d9', '#0e7490']
-FILL = ['#93c5fd', '#fca5a5', '#86efac', '#fcd34d', '#c4b5fd', '#67e8f9']
+FONT = "font-family='\"Source Serif 4\", Georgia, \"Times New Roman\", serif'"
+INK = '#1a1a1a'
+GRID = '#1a1a1a'
+GRID_WIDTH = 0.7
+AXIS = '#1a1a1a'
+SERIES = ['#1a1a1a', '#6f7072', '#3f4042', '#97989a']       # curves on a coordinate plane
+FILL = ['#8f9093', '#b9babd', '#6f7072', '#d3d4d6']         # shaded regions
+BARS = ['#58595b', '#bcbec0', '#ffffff', '#8a8c8e', '#1a1a1a', '#e3e4e5']
 
 
 def esc(s):
@@ -20,9 +26,8 @@ def num(v):
 
 
 def tick_label(v):
-    if abs(v - round(v)) < 1e-9:
-        return str(int(round(v)))
-    return f'{v:.3g}'
+    text = str(int(round(v))) if abs(v - round(v)) < 1e-9 else f'{v:.3g}'
+    return text.replace('-', '\u2212')
 
 
 def ticks(lo, hi, step):
@@ -48,14 +53,55 @@ def nice_step(span, target=8):
     return 10 * mag
 
 
+_NARROW, _WIDE = set("iljtfrI.,:;'|!()[]- "), set('mwMW%@')
+
+
+def text_width(s, size):
+    """Rough width of a serif text in px (there is no font to measure on the server)."""
+    return size * sum(.35 if c in _NARROW else .88 if c in _WIDE else .70 if c.isupper() else .56 for c in str(s))
+
+
+def wrap_even(s, width, size):
+    """Like wrap(), but with lines of similar length, so a title never ends in one lonely word."""
+    lines = wrap(s, width, size)
+    if len(lines) < 2 or '\n' in str(s):
+        return lines
+    while width > 60:
+        width -= 8
+        tighter = wrap(s, width, size)
+        if len(tighter) > len(lines) or max(text_width(t, size) for t in tighter) > width:
+            break
+        lines = tighter
+    return lines
+
+
+def wrap(s, width, size):
+    """Split a label into lines at most `width` px wide; "\\n" forces a break."""
+    lines = []
+    for part in str(s).split('\n'):
+        current = ''
+        for word in part.split():
+            trial = f'{current} {word}'.strip()
+            if current and text_width(trial, size) > width:
+                lines.append(current)
+                current = word
+            else:
+                current = trial
+        lines.append(current)
+    return lines
+
+
 def svg_open(width, height, label='Figure'):
     return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {num(width)} {num(height)}' "
             f"width='{num(width)}' height='{num(height)}' role='img' aria-label='{esc(label)}' {FONT} font-size='13'>")
 
 
-def text(x, y, s, anchor='middle', size=13, weight='normal', color=INK, baseline='middle', italic=False, rotate=None):
+def text(x, y, s, anchor='middle', size=13, weight='normal', color=INK, baseline='middle', italic=False, rotate=None,
+         halo=False):
     extra = f" transform='rotate({rotate} {num(x)} {num(y)})'" if rotate is not None else ''
     style = " font-style='italic'" if italic else ''
+    if halo:  # a white edge keeps numbers readable on top of the black grid
+        style += " stroke='#fff' stroke-width='4' stroke-linejoin='round' paint-order='stroke'"
     return (f"<text x='{num(x)}' y='{num(y)}' text-anchor='{anchor}' dominant-baseline='{baseline}' "
             f"font-size='{size}' font-weight='{weight}' fill='{color}'{style}{extra}>{esc(s)}</text>")
 

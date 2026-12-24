@@ -2,6 +2,7 @@
 from django import template
 
 from .figures import render_figure as _render_figure
+from .richtext import rich as _rich
 
 register = template.Library()
 
@@ -10,6 +11,12 @@ register = template.Library()
 def render_figure(spec):
     """{{ question.figure|render_figure }} -> inline SVG / table, or '' when there is no figure."""
     return _render_figure(spec)
+
+
+@register.filter
+def rich(text):
+    """{{ question.text|rich }} -> escaped text with <u>, <b>, <i> and \\$ working."""
+    return _rich(text)
 
 
 @register.filter

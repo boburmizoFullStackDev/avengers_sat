@@ -1,6 +1,7 @@
 """table, numberline and geometry figures.
 
-table       {"headers": ["x", "f(x)"], "rows": [[0, 3], [1, 0]], "caption": "...", "row_headers": false}
+table       {"headers": ["x", "f(x)"], "rows": [[0, 3], [1, 0]], "caption": "...", "row_headers": false,
+             "notes": ["Rows may not add up to 100 because of rounding."]}
             Cells are text; KaTeX in a cell ("$\\frac{1}{2}$") is rendered by the page.
 
 numberline  {"x": [-5, 5], "step": 1, "points": [{"x": 2, "open": true, "label": "a"}],
@@ -19,7 +20,8 @@ geometry    {"points": {"A": [0, 0], "B": [4, 0], "C": [0, 3]},
              "hide_points": false, "not_to_scale": true}
 """
 import math
-from html import escape
+
+from exams.richtext import rich
 
 from . import svg
 
@@ -33,16 +35,18 @@ def validate_table(spec):
     width = len(spec['headers']) if isinstance(spec.get('headers'), list) else len(rows[0])
     if any(len(r) != width for r in rows):
         return [f'every table row must have {width} cells.']
+    if not isinstance(spec.get('notes', []), list):
+        return ['table "notes" must be a list of texts.']
     return []
 
 
 def render_table(spec, uid):
     def cell(tag, v):
-        return f'<{tag}>{escape(str(v))}</{tag}>'
+        return f'<{tag}>{rich(v)}</{tag}>'
 
     out = ["<table class='fig-table'>"]
     if spec.get('caption'):
-        out.append(f"<caption>{escape(str(spec['caption']))}</caption>")
+        out.append(f"<caption>{rich(spec['caption'])}</caption>")
     if spec.get('headers'):
         out.append('<thead><tr>' + ''.join(cell('th', h) for h in spec['headers']) + '</tr></thead>')
     out.append('<tbody>')
@@ -50,6 +54,7 @@ def render_table(spec, uid):
         cells = [cell('th' if spec.get('row_headers') and i == 0 else 'td', v) for i, v in enumerate(row)]
         out.append('<tr>' + ''.join(cells) + '</tr>')
     out.append('</tbody></table>')
+    out.extend(f"<div class='fig-note'>{rich(n)}</div>" for n in spec.get('notes', []))
     return ''.join(out)
 
 
@@ -186,7 +191,7 @@ def render_geometry(spec, uid):
     out = []
     for poly in spec.get('polygons', []):
         d = 'M' + ' L'.join('{},{}'.format(*map(svg.num, P(r))) for r in poly) + ' Z'
-        out.append(svg.path(d, color=svg.INK, width=1.8, fill=svg.FILL[0], opacity=0.18))
+        out.append(svg.path(d, color=svg.INK, width=1.8, fill='none'))
     for cx, cy, r, c in circles:
         out.append(svg.circle(*plane.pt(cx, cy), r * scale, svg.INK, 'none', 1.8, c.get('dashed', False)))
     for s in spec.get('segments', []):
@@ -229,7 +234,7 @@ def render_geometry(spec, uid):
             ccx, ccy = plane.pt(cx_all, cy_all)
             if (mx + nx - ccx) ** 2 + (my + ny - ccy) ** 2 < (mx - nx - ccx) ** 2 + (my - ny - ccy) ** 2:
                 nx, ny = -nx, -ny  # put the label outside the figure
-            out.append(svg.text(mx + nx * 13, my + ny * 13, s['label'], size=13))
+            out.append(svg.text(mx + nx * 13, my + ny * 13, s['label'], size=14, italic=str(s['label']).isalpha() and len(str(s['label'])) == 1))
     if not spec.get('hide_points'):
         ccx, ccy = plane.pt(cx_all, cy_all)
         for name, (x, y) in pts.items():

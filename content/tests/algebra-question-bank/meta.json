@@ -1,0 +1,35 @@
+{
+ "slug": "algebra-question-bank",
+ "title": "Algebra question bank",
+ "subject": "math",
+ "kind": "practice_bank",
+ "description": "Algebra practice questions by skill, with explanations for every choice.",
+ "order": 90,
+ "modules": [
+  {
+   "order": 1,
+   "name": "Linear equations in one variable",
+   "section": "math"
+  },
+  {
+   "order": 2,
+   "name": "Linear functions",
+   "section": "math"
+  },
+  {
+   "order": 3,
+   "name": "Linear equations in two variables",
+   "section": "math"
+  },
+  {
+   "order": 4,
+   "name": "Systems of two linear equations in two variables",
+   "section": "math"
+  },
+  {
+   "order": 5,
+   "name": "Linear inequalities in one or two variables",
+   "section": "math"
+  }
+ ]
+}

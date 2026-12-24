@@ -26,12 +26,14 @@ from .models import (
     ROUTE_CHOICES,
     SECTION_CHOICES,
     SUBJECT_CHOICES,
+    TOPIC_SEP,
     TYPE_CHOICES,
     AnswerKey,
     Module,
     Question,
     Test,
 )
+from .richtext import tag_error
 
 FILES = ('meta.json', 'questions.json', 'key.json')
 _KINDS = {k for k, _ in KIND_CHOICES}
@@ -183,10 +185,19 @@ def _validate_questions(questions, modules, errors):
             errors.append(f'{where}: "order" must be a whole number.')
         if q.get('type') not in _TYPES:
             errors.append(f'{where}: "type" must be "mc" or "num".')
-        if q.get('difficulty', 'medium') not in _DIFFICULTIES:
-            errors.append(f'{where}: "difficulty" must be one of {sorted(_DIFFICULTIES)}.')
+        if q.get('difficulty', 'medium') not in _DIFFICULTIES | {''}:
+            errors.append(f'{where}: "difficulty" must be one of {sorted(_DIFFICULTIES)}, or "" when it is not known.')
+        topic = q.get('topic', [])
+        if not isinstance(topic, list) or any(not isinstance(t, str) or not t.strip() or TOPIC_SEP in t for t in topic):
+            errors.append(f'{where}: "topic" must be a list of names, e.g. ["Algebra", "Linear functions"].')
+        elif len(TOPIC_SEP.join(topic)) > 300:
+            errors.append(f'{where}: "topic" is too long.')
+        if not isinstance(q.get('in_tests', False), bool):
+            errors.append(f'{where}: "in_tests" must be true or false.')
         if not isinstance(q.get('text'), str) or not q['text'].strip():
             errors.append(f'{where}: "text" is required.')
+        elif tag_error(q['text']):
+            errors.append(f'{where}: text: {tag_error(q["text"])}')
         choices = q.get('choices', [])
         if q.get('type') == 'mc':
             if not isinstance(choices, list) or len(choices) < 2:
@@ -199,6 +210,8 @@ def _validate_questions(questions, modules, errors):
                 if isinstance(c, dict):
                     if not c.get('text') and not c.get('figure'):
                         errors.append(f'{where}: choice {c.get("id")} needs "text" or "figure".')
+                    if tag_error(c.get('text')):
+                        errors.append(f'{where}: choice {c.get("id")}: {tag_error(c.get("text"))}')
                     for e in validate_figure(c.get('figure')):
                         errors.append(f'{where}: choice {c.get("id")} figure: {e}')
         elif choices:
@@ -223,6 +236,8 @@ def _validate_key(key, questions, errors):
         if not isinstance(k, dict) or 'answer' not in k:
             errors.append(f'{where}: needs "answer".')
             continue
+        if tag_error(k.get('solution')):
+            errors.append(f'{where}: solution: {tag_error(k.get("solution"))}')
         q = questions[qid]
         if q.get('type') == 'mc':
             ids = [c.get('id') for c in q.get('choices', []) if isinstance(c, dict)]
@@ -363,6 +378,7 @@ def import_folder(folder):
         for q in questions:
             fields = {
                 'test': test, 'module': modules[q['module']], 'order': q['order'], 'subject': meta['subject'],
+                'topic': TOPIC_SEP.join(q.get('topic', [])), 'in_tests': q.get('in_tests', False),
                 'skill': q.get('skill', ''), 'difficulty': q.get('difficulty', 'medium'), 'type': q['type'],
                 'text': q['text'], 'choices': q.get('choices', []), 'figure': q.get('figure'),
             }

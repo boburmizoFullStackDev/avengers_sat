@@ -6,11 +6,11 @@
 <div class="view-head">
     <div>
         <h1>Question bank</h1>
-        <p>Untimed practice with instant feedback. Pick a skill, choose the settings and start. Wrong answers can be tried again.</p>
+        <p>Choose topics and filters and press Start practice, or press play on a topic to start it at once. Every answer is checked straight away.</p>
     </div>
     {% if subjects|length > 1 %}
     <div class="seg" role="tablist" aria-label="Subject">
-        {% for key, label in subjects %}<a href="?subject={{ key }}" class="{% if key == subject %}on{% endif %}" role="tab" aria-selected="{% if key == subject %}true{% else %}false{% endif %}">{{ label }}</a>{% endfor %}
+        {% for key, label, n in subjects %}<a href="?subject={{ key }}" class="{% if key == subject %}on{% endif %}" role="tab" aria-selected="{% if key == subject %}true{% else %}false{% endif %}">{{ label }} ({{ n }})</a>{% endfor %}
     </div>
     {% endif %}
 </div>
@@ -23,57 +23,94 @@
 
 <form method="get" action="{% url 'practice_new' %}" id="startForm" class="qb">
     <input type="hidden" name="subject" value="{{ subject }}">
-    <section class="domain rise">
-        <div class="domain-head">
-            <span class="domain-icon {{ subject }}">{% if subject == 'math' %}{% include 'partials/icon.html' with name='calc' %}{% else %}{% include 'partials/icon.html' with name='book' %}{% endif %}</span>
-            <div>
-                <h2>{{ subject_label }}</h2>
-                <div class="n">{{ total }} question{{ total|pluralize }} · {{ skills|length }} skill{{ skills|length|pluralize }}</div>
+    <div class="topics" id="topics">
+        {% for domain in tree %}
+        <section class="domain rise" data-node>
+            <div class="domain-head">
+                <button type="button" class="domain-toggle" data-toggle aria-expanded="true">
+                    <span class="domain-icon {{ subject }}">{% if subject == 'math' %}{% include 'partials/icon.html' with name='calc' %}{% else %}{% include 'partials/icon.html' with name='book' %}{% endif %}</span>
+                    <span class="domain-text"><b>{{ domain.name }}</b><span class="n">{{ domain.n }} question{{ domain.n|pluralize }}</span></span>
+                    <span class="chev">{% include 'partials/icon.html' with name='chevron' %}</span>
+                </button>
+                <label class="tick-btn" title="Select {{ domain.name }}"><input type="checkbox" class="tick" name="topic" value="{{ domain.path }}" aria-label="Select {{ domain.name }}"></label>
+                <button class="play-btn" name="start" value="{{ domain.path }}" title="Start now" aria-label="Start {{ domain.name }}">{% include 'partials/icon.html' with name='play' %}</button>
             </div>
-        </div>
-        <div class="skills">
-            <label class="skill-card">
-                <input type="radio" name="skill" value="" data-n="{{ total }}" {% if not chosen_skill %}checked{% endif %}>
-                <span class="skill-name">All skills</span>
-                <span class="skill-count"><span>{{ total }} questions</span><span>mixed</span></span>
-            </label>
-            {% for sk in skills %}
-            <label class="skill-card">
-                <input type="radio" name="skill" value="{{ sk.skill }}" data-n="{{ sk.n }}" {% if sk.skill == chosen_skill %}checked{% endif %}>
-                <span class="skill-name">{{ sk.skill }}</span>
-                <span class="bar thin"><span style="--p: {{ sk.pct }}"></span></span>
-                <span class="skill-count"><span>{{ sk.tried }}/{{ sk.n }} tried</span>{% if sk.tried %}<span>{{ sk.first_try }} first try</span>{% endif %}</span>
-            </label>
-            {% endfor %}
-        </div>
-        {% if not total %}<div class="empty m-3">The question bank for this subject is empty for now.</div>{% endif %}
-    </section>
+            {% if domain.children %}
+            <div class="skills" data-panel>
+                {% for skill in domain.children %}
+                <div class="skill-card" data-node>
+                    <div class="skill-top">
+                        <div class="skill-main">
+                            <span class="skill-name{% if skill.unsorted %} unsorted{% endif %}">{{ skill.name }}</span>
+                            <span class="bar thin"><span style="--p: {{ skill.pct }}"></span></span>
+                            <span class="skill-count">{{ skill.n }} question{{ skill.n|pluralize }}{% if skill.tried %} · {{ skill.tried }} tried{% endif %}</span>
+                        </div>
+                        <label class="tick-btn" title="Select {{ skill.name }}"><input type="checkbox" class="tick" name="topic" value="{{ skill.path }}" aria-label="Select {{ skill.name }}"></label>
+                        <button class="play-btn" name="start" value="{{ skill.path }}" title="Start now" aria-label="Start {{ skill.name }}">{% include 'partials/icon.html' with name='play' %}</button>
+                    </div>
+                    {% if skill.children %}
+                    <button type="button" class="types-toggle" data-toggle aria-expanded="false">{{ skill.children|length }} type{{ skill.children|length|pluralize }} <span class="chev">{% include 'partials/icon.html' with name='chevron' %}</span></button>
+                    <ul class="topic-list hidden" data-panel>{% include 'practice/_topic_rows.html' with nodes=skill.children only %}</ul>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </section>
+        {% empty %}
+        <div class="empty">The question bank for this subject is empty for now.</div>
+        {% endfor %}
+    </div>
 
     <aside class="settings">
-        <h2>Settings</h2>
-        <span class="zlabel">Difficulty</span>
-        <div class="seg" role="radiogroup" aria-label="Difficulty">
-            <label><input type="radio" name="difficulty" value="" checked>Any</label>
-            {% for key, label in difficulties %}<label><input type="radio" name="difficulty" value="{{ key }}">{{ label }}</label>{% endfor %}
+        <div class="settings-row"><span class="caps">Topics</span><button type="button" class="link-btn hidden" id="clearTopics">Clear</button></div>
+        <div class="picked" id="picked">All topics</div>
+
+        <div class="caps mt">Advanced filter</div>
+        <span class="zlabel" id="lblTests">Questions also in full practice tests</span>
+        <div class="toggle-group" role="radiogroup" aria-labelledby="lblTests">
+            <label class="toggle-group-item"><input type="radio" name="in_tests" value="" checked>Include</label>
+            <label class="toggle-group-item"><input type="radio" name="in_tests" value="exclude">Exclude</label>
+        </div>
+        <span class="zlabel" id="lblDiff">Difficulty</span>
+        <div class="toggle-group" role="group" aria-labelledby="lblDiff">
+            {% for key, label in difficulties %}<label class="toggle-group-item"><input type="checkbox" name="difficulty" value="{{ key }}">{{ label }}</label>{% endfor %}
         </div>
         <div class="row-2">
             <div>
-                <label class="zlabel" for="onlyNew">Show</label>
-                <select class="form-select" name="only_new" id="onlyNew">
-                    <option value="">All</option>
-                    <option value="1">Not tried yet</option>
-                </select>
+                <label class="zlabel" for="fSolved">Solved</label>
+                <select class="form-select" name="solved" id="fSolved">{% for key, label in solved_choices %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
             </div>
             <div>
-                <label class="zlabel" for="count">How many</label>
-                <select class="form-select" name="count" id="count">
-                    {% for n in counts %}<option value="{{ n }}">{% if n %}{{ n }}{% else %}All{% endif %}</option>{% endfor %}
-                </select>
+                <label class="zlabel" for="fMarked">Marked for Review</label>
+                <select class="form-select" name="marked" id="fMarked">{% for key, label in marked_choices %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+            </div>
+            <div>
+                <label class="zlabel" for="fRedo">Redo List</label>
+                <select class="form-select" name="redo" id="fRedo">{% for key, label in redo_choices %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
             </div>
         </div>
+
+        <div class="caps mt" id="lblVol">Volume</div>
+        <div class="toggle-group" role="radiogroup" aria-labelledby="lblVol">
+            {% for n in counts %}<label class="toggle-group-item"><input type="radio" name="count" value="{{ n }}" {% if forloop.first %}checked{% endif %}>{{ n }}</label>{% endfor %}
+            <label class="toggle-group-item"><input type="radio" name="count" value="custom">Custom</label>
+        </div>
+        <div class="custom-row hidden" id="customRow">
+            <label class="zlabel" for="customCount">Number of questions (1 to {{ max_count }})</label>
+            <input class="form-control" type="number" name="custom" id="customCount" min="1" max="{{ max_count }}" step="1" inputmode="numeric" placeholder="e.g. 15">
+        </div>
+
+        <div class="caps mt" id="lblTime">Time</div>
+        <div class="toggle-group" role="radiogroup" aria-labelledby="lblTime">
+            <label class="toggle-group-item"><input type="radio" name="timing" value="untimed" checked>Untimed</label>
+            <label class="toggle-group-item"><input type="radio" name="timing" value="timed">Timed</label>
+        </div>
+        <div class="help hidden" id="timeHelp"></div>
+
         <div class="divider"></div>
-        <div class="match">Up to <b id="matchCount">{{ total }}</b> questions match</div>
-        <button class="zb zb-primary zb-block" {% if not total %}disabled{% endif %}>Start practice</button>
+        <div class="match" aria-live="polite"><b id="matchCount">{{ total }}</b> <span id="matchText">questions match</span></div>
+        <button class="zb zb-primary zb-block" id="startBtn" {% if not total %}disabled{% endif %}>Start practice</button>
     </aside>
 </form>
 
@@ -92,33 +129,7 @@
     {% endfor %}
 </div>
 {% endif %}
-{{ user.pk|json_script:'user-id' }}
+{{ facets|json_script:'bank-facets' }}
+<div id="bankInfo" hidden data-user="{{ user.pk }}" data-pace="{{ pace }}" data-max="{{ max_count }}"></div>
 {% endblock %}
-{% block extra_js %}
-<script>
-(function () {
-  const form = document.getElementById("startForm");
-  const out = document.getElementById("matchCount");
-  const update = () => {
-    const skill = form.querySelector("input[name=skill]:checked");
-    const count = +form.querySelector("#count").value;
-    const n = skill ? +skill.dataset.n : 0;
-    out.textContent = count ? Math.min(n, count) : n;
-  };
-  form.addEventListener("change", update);
-  update();
-
-  const user = JSON.parse(document.getElementById("user-id").textContent);
-  let s = null;
-  try { s = (JSON.parse(localStorage.getItem(`avsat-practice-v1:${user}`)) || {}).current; } catch (e) {}
-  if (!s || !s.ids || !s.ids.length) return;
-  const done = Object.values(s.st || {}).filter((v) => v.s || v.r).length;
-  document.getElementById("localTitle").textContent = s.title || "Practice";
-  document.getElementById("localDone").textContent = `${done} of ${s.ids.length} done`;
-  document.getElementById("localSession").classList.remove("hidden");
-  form.addEventListener("submit", (e) => {
-    if (!confirm("Starting a new session replaces your unsaved one. Continue?")) e.preventDefault();
-  });
-})();
-</script>
-{% endblock %}
+{% block extra_js %}<script src="{% static 'js/bank.js' %}"></script>{% endblock %}

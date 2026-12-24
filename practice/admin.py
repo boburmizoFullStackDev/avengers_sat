@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import PracticeAttempt, PracticeSession, VocabNote
+from .models import PracticeAttempt, PracticeFlag, PracticeSession, VocabNote
 
 
 @admin.register(PracticeAttempt)
@@ -8,6 +8,13 @@ class PracticeAttemptAdmin(admin.ModelAdmin):
     list_display = ('user', 'question', 'correct', 'tries', 'solved', 'revealed', 'updated_at')
     list_filter = ('correct', 'solved', 'revealed', 'question__subject')
     search_fields = ('user__username', 'question__qid', 'question__skill')
+
+
+@admin.register(PracticeFlag)
+class PracticeFlagAdmin(admin.ModelAdmin):
+    list_display = ('user', 'question', 'marked', 'redo', 'updated_at')
+    list_filter = ('marked', 'redo', 'question__subject')
+    search_fields = ('user__username', 'question__qid')
 
 
 @admin.register(PracticeSession)

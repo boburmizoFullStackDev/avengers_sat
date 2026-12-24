@@ -2,12 +2,14 @@ import json
 import shutil
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
 
 from exams.content import import_folder
+from exams.models import Question
 
 from . import services
 from .models import HISTORY_LIMIT, PracticeAttempt, PracticeSession, VocabNote
@@ -134,6 +136,90 @@ class SessionTests(Base):
         self.assertNotIn('halfway between them', res.content.decode())
         self.assertEqual(self.client.get('/practice/session/new/?subject=english').status_code, 302)
         self.assertEqual(self.client.get('/homework/sample-math/').status_code, 404)
+
+    def test_bank_opens_on_a_subject_with_questions(self):
+        self.assertEqual(self.client.get('/practice/').context['subject'], 'math')
+        Question.objects.filter(test__slug='bank').update(subject='english')
+        self.assertEqual(self.client.get('/practice/').context['subject'], 'english')
+        self.assertEqual(self.client.get('/practice/?subject=math').context['subject'], 'math')
+
+    def flag(self, qid, **data):
+        return self.client.post('/api/practice/flag/', json.dumps({'qid': qid, **data}), content_type='application/json')
+
+    def new_ids(self, query):
+        res = self.client.get(f'/practice/session/new/?subject=math&count=50&{query}')
+        return [q['qid'] for q in res.context['questions']] if res.status_code == 200 else []
+
+    def test_topic_tree_and_topic_filter(self):
+        Question.objects.filter(qid='bank-01').update(topic='Algebra > Linear functions > Slope')
+        Question.objects.filter(qid='bank-02').update(topic='Algebra > Linear functions')
+        Question.objects.filter(qid='bank-03').update(topic='Algebra > Linear equations')
+        algebra = next(n for n in self.client.get('/practice/').context['tree'] if n['name'] == 'Algebra')
+        self.assertEqual([(c['name'], c['n']) for c in algebra['children']], [('Linear functions', 2), ('Linear equations', 1)])
+        types = algebra['children'][0]['children']
+        self.assertEqual([t['name'] for t in types], ['Slope', services.UNSORTED])
+        self.assertEqual(self.new_ids('topic=Algebra'), ['bank-01', 'bank-02', 'bank-03'])
+        self.assertEqual(self.new_ids('topic=Algebra > Linear'), [])                     # whole names only
+        self.assertEqual(self.new_ids(f"topic={types[1]['path']}"), ['bank-02'])
+        self.assertEqual(self.new_ids('topic=Algebra > Linear functions > Slope&topic=Algebra > Linear equations'),
+                         ['bank-01', 'bank-03'])
+        self.assertEqual(self.new_ids('topic=Algebra&start=Algebra > Linear equations'), ['bank-03'])
+
+    def test_difficulty_takes_several_levels(self):
+        Question.objects.filter(test__slug='bank').update(difficulty='easy')
+        Question.objects.filter(qid='bank-01').update(difficulty='hard')
+        Question.objects.filter(qid='bank-02').update(difficulty='medium')
+        Question.objects.filter(qid='bank-03').update(difficulty='')
+        self.assertEqual(self.new_ids('difficulty=hard'), ['bank-01'])
+        self.assertEqual(self.new_ids('difficulty=hard&difficulty=medium'), ['bank-01', 'bank-02'])
+        self.assertEqual(len(self.new_ids('difficulty=hard&difficulty=medium&difficulty=easy')), 6)    # all = no filter
+
+    def test_status_filters(self):
+        self.check(qid='bank-01', answer='C', clean=True)      # right on the first try
+        self.check(qid='bank-02', answer='1', clean=True)      # missed
+        self.flag('bank-03', marked=True)
+        self.assertEqual(self.new_ids('solved=first'), ['bank-01'])
+        self.assertEqual(self.new_ids('solved=missed'), ['bank-02'])
+        self.assertEqual(self.new_ids('solved=new'), ['bank-03', 'bank-04', 'bank-05', 'bank-06'])
+        self.assertEqual(self.new_ids('marked=yes'), ['bank-03'])
+        self.assertEqual(self.new_ids('redo=yes'), ['bank-02'])
+        self.assertEqual(len(self.new_ids('redo=no')), 5)
+        Question.objects.filter(qid='bank-04').update(in_tests=True)
+        self.assertNotIn('bank-04', self.new_ids('in_tests=exclude'))
+        self.assertIn('bank-04', self.new_ids(''))
+        # The numbers the page counts with agree with the server.
+        rows = services.bank_rows(self.user, 'math')
+        self.assertEqual(sum(f[-1] for f in services.facets(rows)), 6)
+
+    def test_redo_list(self):
+        self.check(qid='bank-02', answer='1', clean=True)
+        self.check(qid='bank-02', answer='35', clean=False)    # right, but after a miss: stays
+        self.assertEqual(services.flags(self.user, ['bank-02']), {'bank-02': {'marked': False, 'redo': True}})
+        self.check(qid='bank-02', answer='35', clean=True)
+        self.assertEqual(services.flags(self.user, ['bank-02']), {})
+        self.check(qid='bank-01', reveal=True)
+        self.flag('bank-01', marked=True)
+        self.assertEqual(self.flag('bank-01', redo=False).json(), {'marked': True, 'redo': False})
+        self.assertEqual(self.flag('sample-01', marked=True).status_code, 400)       # mocks have no practice marks
+        self.client.logout()
+        self.assertEqual(self.flag('bank-01', marked=True).status_code, 401)
+
+    def test_volume_and_time(self):
+        url = '/practice/session/new/?subject=math'
+        self.assertEqual(len(self.client.get(f'{url}&count=custom&custom=4').context['questions']), 4)
+        for bad in ('0', '-3', '', 'x', '99999'):
+            self.assertIn(len(self.client.get(f'{url}&count=custom&custom={bad}').context['questions']), (1, 6))
+        self.assertEqual(self.client.get(f'{url}&count=10').context['session']['limit'], 0)
+        timed = self.client.get(f'{url}&count=custom&custom=4&timing=timed').context['session']
+        self.assertEqual((timed['limit'], timed['left']), (4 * services.PACE['math'],) * 2)
+        s, _ = services.save_session(self.user, {'ids': ['bank-01'], 'limit': 95, 'left': 5000})
+        self.assertEqual((s.as_client()['limit'], s.as_client()['left']), (95, 95))
+
+    def test_a_session_is_capped(self):
+        with mock.patch.object(services, 'SESSION_QUESTIONS', 2):
+            for count in (0, -1, 500):
+                self.assertEqual(len(services.pick_questions(self.user, 'math', count=count)), 2)
+        self.assertEqual(len(services.pick_questions(self.user, 'math', count=0)), 6)
 
     def test_questions_api_never_serves_mock_questions(self):
         data = self.client.get('/api/practice/questions/?ids=bank-01,sample-01').json()

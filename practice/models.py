@@ -31,6 +31,23 @@ class PracticeAttempt(models.Model):
         return f'{self.user.username} · {self.question.qid}'
 
 
+class PracticeFlag(models.Model):
+    """What the student put on a question: Mark for Review and the redo list. Kept across sessions."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='practice_flags')
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='practice_flags')
+    marked = models.BooleanField(verbose_name='Marked for Review', default=False)
+    redo = models.BooleanField(verbose_name='In the redo list', default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Practice flag'
+        verbose_name_plural = 'Practice flags'
+        unique_together = ('user', 'question')
+
+    def __str__(self):
+        return f'{self.user.username} · {self.question.qid}'
+
+
 class PracticeSession(models.Model):
     """A practice or homework session the student saved to Results."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='practice_sessions')
@@ -42,6 +59,8 @@ class PracticeSession(models.Model):
     marked = models.JSONField(verbose_name='Marked', default=dict, blank=True)
     state = models.JSONField(verbose_name='State per question', default=dict, blank=True,
                              help_text='{qid: {w: [wrong answers], s: solved, r: revealed, a: right answer}}')
+    time_limit = models.PositiveIntegerField(verbose_name='Time limit (seconds)', default=0, help_text='0 = untimed')
+    time_left = models.PositiveIntegerField(verbose_name='Time left (seconds)', default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -66,7 +85,7 @@ class PracticeSession(models.Model):
         return {
             'id': self.pk, 'serverId': self.pk, 'subject': self.subject, 'title': self.title,
             'homework': self.homework, 'ids': self.question_ids, 'i': self.index, 'marked': self.marked,
-            'st': self.state, 'saved': True, 'createdAt': int(self.created_at.timestamp() * 1000),
+            'st': self.state, 'limit': self.time_limit, 'left': self.time_left, 'saved': True, 'createdAt': int(self.created_at.timestamp() * 1000),
         }
 
 

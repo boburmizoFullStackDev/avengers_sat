@@ -1,0 +1,15 @@
+{# Rows of the topic tree below a skill: checkbox, name, count, play. Calls itself for deeper levels. #}
+{% for node in nodes %}
+<li class="topic-node">
+    <div class="topic-row">
+        {% if node.children %}<button type="button" class="topic-more" data-toggle aria-expanded="false" aria-label="Show the types in {{ node.name }}">{% include 'partials/icon.html' with name='chevron' %}</button>{% else %}<span class="topic-more" aria-hidden="true"></span>{% endif %}
+        <label class="topic-label{% if node.unsorted %} unsorted{% endif %}">
+            <input type="checkbox" class="tick" name="topic" value="{{ node.path }}">
+            <span>{{ node.name }}</span>
+        </label>
+        <span class="topic-n">{{ node.n }}</span>
+        <button class="play-btn sm" name="start" value="{{ node.path }}" aria-label="Start {{ node.name }}">{% include 'partials/icon.html' with name='play' %}</button>
+    </div>
+    {% if node.children %}<ul class="topic-list hidden" data-panel>{% include 'practice/_topic_rows.html' with nodes=node.children only %}</ul>{% endif %}
+</li>
+{% endfor %}

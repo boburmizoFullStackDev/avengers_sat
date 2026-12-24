@@ -11,6 +11,8 @@
             <div class="exam-sub"><span id="saveState">&nbsp;</span></div>
         </div>
         <div class="exam-clock">
+            <div class="timer d-none" id="practiceTimer" role="timer" aria-label="Time left"></div>
+            <div class="time-up d-none" id="timeUp" role="status">Time is up. You can still finish.</div>
             <div class="tally" id="sessionStats"></div>
         </div>
         <div class="exam-tools">
@@ -77,6 +79,6 @@
 {{ questions|json_script:'practice-questions' }}
 {{ session|json_script:'practice-session' }}
 {{ config|json_script:'practice-config' }}
-<script id="practice-urls" type="application/json">{"check": "{% url 'api_practice_check' %}", "questions": "{% url 'api_practice_questions' %}", "sessions": "{% url 'api_practice_sessions' %}", "notes": "{% url 'api_notes' %}", "practice": "{% url 'practice' %}", "local": "{% url 'practice_session_local' %}", "saved": "/practice/session/"}</script>
+<script id="practice-urls" type="application/json">{"check": "{% url 'api_practice_check' %}", "questions": "{% url 'api_practice_questions' %}", "flag": "{% url 'api_practice_flag' %}", "sessions": "{% url 'api_practice_sessions' %}", "notes": "{% url 'api_notes' %}", "practice": "{% url 'practice' %}", "local": "{% url 'practice_session_local' %}", "saved": "/practice/session/"}</script>
 {% endblock %}
 {% block extra_js %}<script src="{% static 'js/practice.js' %}"></script>{% endblock %}

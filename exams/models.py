@@ -82,6 +82,9 @@ class Module(models.Model):
         return f'{self.test.slug} · {self.order}. {self.name}'
 
 
+TOPIC_SEP = ' > '
+
+
 class Question(models.Model):
     qid = models.CharField(verbose_name='Question id', max_length=60, unique=True,
                            help_text='Permanent, e.g. alg-07')
@@ -89,8 +92,12 @@ class Question(models.Model):
     module = models.ForeignKey(Module, on_delete=models.CASCADE, related_name='questions', null=True, blank=True)
     order = models.PositiveIntegerField(verbose_name='Order', default=1)
     subject = models.CharField(verbose_name='Subject', max_length=10, choices=SUBJECT_CHOICES)
+    topic = models.CharField(verbose_name='Topic path', max_length=300, blank=True, db_index=True,
+                             help_text='Domain > Skill > Type: the topic tree of the question bank')
     skill = models.CharField(verbose_name='Skill', max_length=80, blank=True)
-    difficulty = models.CharField(verbose_name='Difficulty', max_length=10, choices=DIFFICULTY_CHOICES, default='medium')
+    difficulty = models.CharField(verbose_name='Difficulty', max_length=10, choices=DIFFICULTY_CHOICES, default='medium', blank=True,
+                                  help_text='Empty = not labelled')
+    in_tests = models.BooleanField(verbose_name='Also in a full practice test', default=False)
     type = models.CharField(verbose_name='Type', max_length=3, choices=TYPE_CHOICES, default='mc')
     text = models.TextField(verbose_name='Text (KaTeX)')
     choices = models.JSONField(verbose_name='Choices', default=list, blank=True,
@@ -104,6 +111,10 @@ class Question(models.Model):
 
     def __str__(self):
         return self.qid
+
+    @property
+    def topic_path(self):
+        return self.topic.split(TOPIC_SEP) if self.topic else [self.skill or 'Other questions']
 
     @property
     def choice_ids(self):

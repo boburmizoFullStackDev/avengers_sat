@@ -15,6 +15,7 @@ from .content import ContentError, import_folder, validate_all, validate_folder
 from .figures import TYPES, render_figure, validate_figure
 from .grading import grade, is_correct, key_text, parse_number
 from .models import AnswerKey, Module, Question, Test
+from .richtext import rich, tag_error
 
 SAMPLE = Path(settings.CONTENT_DIR) / '_sample'
 
@@ -124,7 +125,7 @@ ALL_FIGURES = {
     'bar': {'type': 'bar', 'categories': ['A', 'B'], 'values': [3, 5], 'ylabel': 'n'},
     'histogram': {'type': 'histogram', 'edges': [0, 10, 20], 'counts': [3, 5]},
     'line': {'type': 'line', 'series': [{'name': 'a', 'points': [[0, 1], [1, 3], [2, 2]]}]},
-    'table': {'type': 'table', 'headers': ['x', 'y'], 'rows': [[1, '<b>2</b>']]},
+    'table': {'type': 'table', 'headers': ['x', 'y'], 'rows': [[1, '<script>2</script>']]},
     'numberline': {'type': 'numberline', 'x': [-3, 3], 'rays': [{'from': 1, 'dir': 'left'}],
                    'segments': [{'from': -2, 'to': 0, 'open': [True, False]}], 'points': [{'x': 2}]},
     'geometry': {'type': 'geometry', 'points': {'A': [0, 0], 'B': [4, 0], 'C': [0, 3], 'O': [2, 1]},
@@ -148,7 +149,7 @@ class FigureTests(SimpleTestCase):
             self.assertNotIn('Figure error', html, kind)
             if kind == 'table':
                 self.assertIn('<table', html)
-                self.assertIn('&lt;b&gt;', html)  # cells are escaped
+                self.assertIn('&lt;script&gt;', html)  # cells are escaped
             else:
                 self.assertIn('<svg', html)
 
@@ -167,6 +168,74 @@ class FigureTests(SimpleTestCase):
         self.assertTrue(validate_figure({'type': 'graph', 'x': [0, 1], 'y': [0, 1], 'plots': [{'fn': 'exec(x)'}]}))
         self.assertTrue(validate_figure({'type': 'geometry', 'points': {'A': [0, 0]}, 'polygons': [['A', 'Z']]}))
         self.assertIn('Figure error', str(render_figure({'type': 'bar', 'categories': ['a'], 'values': []})))
+
+    def test_graph_region_and_titles(self):
+        spec = {'type': 'graph', 'x': [0, 10], 'y': [0, 500], 'grid': [1, 25], 'ticks': [1, 50], 'title': 'Cost & time',
+                'xtitle': 'Time (hours)', 'ytitle': 'Cost', 'plots': [{'region': [[0, 0], [4, 200], [4, 0]]}]}
+        self.assertEqual(validate_figure(spec), [])
+        html = str(render_figure(spec))
+        for text in ('Cost &amp; time', 'Time (hours)', '>500<', '>450<'):
+            self.assertIn(text, html)
+        spec['plots'][0]['region'] = [[0, 0], [4, 200]]
+        self.assertTrue(validate_figure(spec))
+
+    def test_bar_options(self):
+        base = {'type': 'bar', 'categories': ['A', 'B'], 'series': [{'name': 'one', 'values': [40, 70]}, {'name': 'two', 'values': [60, 30]}], 'y': [0, 100]}
+        stacked = {**base, 'stacked': True, 'value_labels': '%'}
+        self.assertEqual(validate_figure(stacked), [])
+        self.assertIn('70%', str(render_figure(stacked)))
+        self.assertTrue(validate_figure({**stacked, 'y': [0, 90]}))                       # the total is off the axis
+        self.assertTrue(validate_figure({**base, 'y': [0, 50]}))
+        ref = {**base, 'refline': {'value': 50, 'label': 'baseline'}}
+        self.assertEqual(validate_figure(ref), [])
+        self.assertIn('baseline', str(render_figure(ref)))
+        self.assertTrue(validate_figure({**ref, 'horizontal': True}))
+        self.assertIn('<svg', str(render_figure({**base, 'horizontal': True})))
+        base['series'][0]['marks'] = ['*']
+        self.assertTrue(validate_figure(base))
+
+    def test_line_with_reversed_axis(self):
+        def first_x(**extra):
+            html = str(render_figure({'type': 'line', 'points': [[4, 1], [10, 2]], 'y': [0, 3], **extra}))
+            return float(html.split("d='M")[1].split(',')[0])
+        self.assertLess(first_x(), first_x(x_reverse=True))
+        self.assertTrue(validate_figure({'type': 'line', 'points': [[0, 1], [1, 9]], 'y': [0, 3]}))
+
+
+class RichTextTests(SimpleTestCase):
+    def test_only_the_three_tags_survive(self):
+        self.assertEqual(rich('a <u>b</u> <script>x</script> <u onclick="x">'),
+                         'a <u>b</u> &lt;script&gt;x&lt;/script&gt; &lt;u onclick=&quot;x&quot;&gt;')
+
+    def test_dollar_signs(self):
+        self.assertEqual(rich('\\$5 and \\$10'), '<span>$</span>5 and <span>$</span>10')
+        self.assertEqual(rich('$x = \\$5$'), '$x = \\$5$')          # inside a formula KaTeX handles it
+
+    def test_unbalanced_tags(self):
+        self.assertEqual(tag_error('<u>a</u> <b>c</b>'), '')
+        self.assertTrue(tag_error('<u>a'))
+        self.assertTrue(tag_error('<u><b>a</u></b>'))
+        self.assertEqual(rich('<u>a'), '&lt;u&gt;a')
+
+
+class TopicTests(TestCase):
+    def test_topic_is_imported_and_checked(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        folder = tmp / 'topics'
+        shutil.copytree(SAMPLE, folder)
+        path = folder / 'questions.json'
+        questions = json.loads(path.read_text(encoding='utf-8'))
+        questions[0].update(topic=['Algebra', 'Linear functions'], in_tests=True)
+        path.write_text(json.dumps(questions), encoding='utf-8')
+        import_folder(folder)
+        q = Question.objects.get(qid=questions[0]['qid'])
+        self.assertEqual((q.topic_path, q.in_tests), (['Algebra', 'Linear functions'], True))
+        q = Question.objects.get(qid=questions[1]['qid'])
+        self.assertEqual((q.topic_path, q.in_tests), ([q.skill], False))        # no topic: the skill is the only level
+        for bad in ({'topic': 'Algebra'}, {'topic': ['A > B']}, {'topic': ['']}, {'in_tests': 'yes'}):
+            path.write_text(json.dumps([{**questions[0], **bad}, *questions[1:]]), encoding='utf-8')
+            self.assertEqual(len(validate_folder(folder)[0]), 1, bad)
 
 
 class ContentTests(TestCase):
@@ -223,6 +292,12 @@ class ContentTests(TestCase):
         self.assertEqual(len([e for e in errs if 'meta.json' in e]), 2)
         errs = self.errors(lambda d: d['questions.json'][1].update(type='essay'))
         self.assertTrue(any('"type"' in e for e in errs))
+
+    def test_unbalanced_tag_and_unknown_difficulty(self):
+        errs = self.errors(lambda d: d['questions.json'][0].update(text='An <u>open tag'))
+        self.assertTrue(any('never closed' in e for e in errs))
+        self.assertEqual(self.errors(lambda d: d['questions.json'][0].update(difficulty='')), [])
+        self.assertTrue(self.errors(lambda d: d['questions.json'][0].update(difficulty='brutal')))
 
     def test_qid_unique_across_folders(self):
         self.make('a')

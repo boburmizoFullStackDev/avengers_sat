@@ -8,6 +8,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   const $ = (id) => document.getElementById(id);
   const read = (id) => JSON.parse($(id).textContent);
   const esc = SAT.escapeHtml;
+  const rich = SAT.richText;
   const nav = SAT.navPopup();
   const cfg = read("practice-config");
   const urls = read("practice-urls");
@@ -21,6 +22,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   const store = (key, v) => { try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} };
 
   let history = cfg.history || {};
+  let flags = cfg.flags || {};   // qid -> {marked, redo}, remembered for the question bank filters
   let s;           // the session
   let byId = {};   // qid -> question
   const reveals = {}; // qid -> answer/solution payload
@@ -29,7 +31,8 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
 
   function newSession(ids) {
     return { subject: cfg.subject, title: cfg.title, homework: cfg.homework || "", ids, i: 0, marked: {}, st: {},
-             saved: false, createdAt: Date.now() };
+             saved: false, createdAt: Date.now(),
+             limit: (fromServer && fromServer.limit) || 0, left: (fromServer && fromServer.left) || 0 };
   }
 
   async function init() {
@@ -44,6 +47,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
         const data = await (await fetch(`${urls.questions}?ids=${encodeURIComponent(s.ids.join(","))}`, { credentials: "same-origin" })).json();
         questions = data.questions || [];
         history = data.history || {};
+        flags = data.flags || {};
       } catch (e) {
         $("questionArea").innerHTML = '<div class="alert alert-danger">Could not load the questions. Check your connection and reload.</div>';
         return;
@@ -65,7 +69,39 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       $("questionArea").innerHTML = '<div class="alert alert-info">These questions are no longer available.</div>';
       return;
     }
+    if (cfg.mode === "new") s.ids.forEach((id) => { if (flags[id] && flags[id].marked) s.marked[id] = true; });
+    startClock();
     render();
+  }
+
+  // ---------- clock (timed sessions) ----------
+  // Counts down while the page is open; leaving the page pauses it. At 0:00 the student may still finish.
+  function startClock() {
+    if (!s.limit) return;
+    const el = $("practiceTimer");
+    const show = () => {
+      const t = Math.max(0, s.left);
+      el.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+      el.classList.toggle("low", t <= 60);
+      $("timeUp").classList.toggle("d-none", t > 0);
+    };
+    el.classList.remove("d-none");
+    show();
+    let last = Date.now();
+    const timer = setInterval(() => {
+      if (s.ids.every((id) => done(s.st[id] || {}))) return;   // finished: the clock stops
+      const passed = Math.floor((Date.now() - last) / 1000);
+      if (passed < 1) return;
+      last += passed * 1000;
+      s.left = Math.max(0, s.left - passed);
+      show();
+      if (s.left % 5 === 0) keepLocal();
+      if (!s.left) { clearInterval(timer); persist(); }
+    }, 250);
+  }
+  // Keeps the time on this device without a server request; saved sessions are sent when the page closes.
+  function keepLocal() {
+    if (!s.saved) store(cfg.mode === "homework" ? HW_KEY : LOCAL_KEY, cfg.mode === "homework" ? s : { current: s });
   }
 
   // ---------- persistence ----------
@@ -110,13 +146,14 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       setSave((e.data && e.data.error) || "Could not save. Try again.");
     }
   });
-  window.addEventListener("pagehide", () => { if (s && s.saved && syncTimer) sync(true); });
+  window.addEventListener("pagehide", () => { if (s && s.saved && (syncTimer || s.limit)) sync(true); else if (s && s.ids) keepLocal(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && s && s.saved && syncTimer) sync(true); });
 
   // ---------- rendering ----------
   const stateOf = (qid) => (s.st[qid] = s.st[qid] || { w: [], s: false, r: false, a: "" });
   const done = (st) => st.s || st.r;
 
+  const ICON_REDO = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 0 2-4.5M4 3.5V7h3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   let flash = null; // {qid, kind: "wrong"|"right", answer}: animate that choice once
 
   function render() {
@@ -127,10 +164,12 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     const fx = flash && flash.qid === qid ? flash : null;
     flash = null;
     const marked = !!s.marked[qid];
+    const redo = !!(flags[qid] && flags[qid].redo);
     let html = `<div class="qhead"><span class="qnum">${s.i + 1}</span>` +
       `<button type="button" class="qmark${marked ? " on" : ""}" data-mark aria-pressed="${marked}">${SAT.ICON_MARK} Mark for Review</button>` +
+      `<button type="button" class="qmark qredo${redo ? " on" : ""}" data-redo aria-pressed="${redo}">${ICON_REDO} Redo list</button>` +
       `${q.skill ? `<span class="qskill">${esc(q.skill)}</span>` : ""}</div><div class="qhead-rule"></div>`;
-    html += q.figure + `<div class="q-text" id="qText">${esc(q.text)}</div>`;
+    html += q.figure + `<div class="q-text" id="qText">${rich(q.text)}</div>`;
     if (q.type === "mc") {
       const answer = reveals[qid] && reveals[qid].answer;
       html += q.choices.map((c) => {
@@ -142,8 +181,8 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
         const mark = done(st) && c.id === answer ? '<span class="tag" style="background:var(--good-soft);color:var(--good)">✓ Correct</span>'
           : st.w.includes(c.id) ? '<span class="tag" style="background:var(--bad-soft);color:var(--bad)">✗</span>' : "";
         return `<button type="button" class="${cls}" data-choice="${esc(c.id)}"${done(st) ? " disabled" : ""}>` +
-          `<span class="letter">${esc(c.id)}</span><span class="ctext">${esc(c.text)}${c.figure}` +
-          `${why ? `<div class="why">${esc(why)}</div>` : ""}</span>${mark}</button>`;
+          `<span class="letter">${esc(c.id)}</span><span class="ctext">${rich(c.text)}${c.figure}` +
+          `${why ? `<div class="why">${rich(why)}</div>` : ""}</span>${mark}</button>`;
       }).join("");
     } else {
       html += `<div class="gridin"><label for="numAnswer">Your answer (e.g. 3.5 or 7/2), then press Enter</label>
@@ -154,6 +193,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     const area = $("questionArea");
     area.innerHTML = html;
     area.querySelector("[data-mark]").addEventListener("click", toggleMark);
+    area.querySelector("[data-redo]").addEventListener("click", () => setFlag(qid, "redo", !redo));
     if (fx && fx.kind === "wrong" && $("numAnswer")) $("numAnswer").animate(
       [{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(0)" }], 420);
     if (!fx) area.closest(".exam-scroll").scrollTop = 0;
@@ -190,9 +230,9 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       const head = st.s ? `<div class="explain-head ok">${ok} ${st.w.length ? `Correct after ${st.w.length} wrong ${st.w.length === 1 ? "try" : "tries"}` : "Correct on the first try!"}</div>`
         : '<div class="explain-head bad"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/></svg> Answer shown (counts as incorrect)</div>';
       html += `<div class="explain">${head}<div class="key-line">Correct answer: <strong>${esc(r.key)}</strong></div>` +
-        (r.solution ? `<h4>Solution</h4><div class="q-text">${esc(r.solution)}</div>` : "") +
+        (r.solution ? `<h4>Solution</h4><div class="q-text">${rich(r.solution)}</div>` : "") +
         (r.mistakes && r.mistakes.length ? `<details><summary>Common mistakes</summary><ul>` +
-          r.mistakes.map((m) => `<li><strong>${esc(m.show || m.answer)}</strong>: ${esc(m.why)}</li>`).join("") + "</ul></details>" : "") +
+          r.mistakes.map((m) => `<li><strong>${esc(m.show || m.answer)}</strong>: ${rich(m.why)}</li>`).join("") + "</ul></details>" : "") +
         (r.desmos_steps && r.desmos_steps.length ? `<details><summary>Solve it with Desmos</summary><ol>` +
           r.desmos_steps.map((x) => `<li>${esc(x)}</li>`).join("") + "</ol></details>" : "") + "</div>";
     }
@@ -246,8 +286,10 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     if (st.w.includes(answer)) { renderFeedback(qid, '<div class="feedback-msg warn">You already tried this answer.</div>'); return; }
     $("checkBtn").disabled = true;
     try {
-      const r = await SAT.api(urls.check, { body: { qid, answer, seconds: Math.round((Date.now() - shownAt) / 1000) } });
+      const r = await SAT.api(urls.check, { body: { qid, answer, clean: !st.w.length,
+        seconds: Math.round((Date.now() - shownAt) / 1000) } });
       history[qid] = r.history;
+      noteRedo(qid, !r.correct || st.w.length > 0);   // the server keeps the same rule
       if (r.correct) {
         st.s = true;
         st.a = answer;
@@ -277,6 +319,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       const r = await SAT.api(urls.check, { body: { qid, reveal: true, seconds: Math.round((Date.now() - shownAt) / 1000) } });
       history[qid] = r.history;
       stateOf(qid).r = true;
+      noteRedo(qid, true);
       reveals[qid] = r;
       persist();
       render();
@@ -300,8 +343,14 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     const qid = s.ids[s.i];
     if (s.marked[qid]) delete s.marked[qid]; else s.marked[qid] = true;
     persist();
-    render();
+    setFlag(qid, "marked", !!s.marked[qid]);
   }
+  function setFlag(qid, name, value) {
+    flags[qid] = Object.assign({}, flags[qid], { [name]: value });
+    render();
+    SAT.api(urls.flag, { body: { qid, [name]: value } }).catch(() => setSave("Offline: the mark was not saved to the question bank"));
+  }
+  const noteRedo = (qid, on) => { flags[qid] = Object.assign({}, flags[qid], { redo: on }); };
   SAT.calculator();
   $("attemptsToggle").addEventListener("click", () => $("attemptsPanel").classList.toggle("open"));
   $("attemptsClose").addEventListener("click", () => $("attemptsPanel").classList.remove("open"));
@@ -310,7 +359,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   const noteModal = new bootstrap.Modal($("noteModal"));
   $("noteBtn").addEventListener("click", () => {
     const word = String(window.getSelection() || "").trim().split(/\s+/).slice(0, 4).join(" ");
-    const text = byId[s.ids[s.i]].text.replace(/\s+/g, " ");
+    const text = SAT.plainText(byId[s.ids[s.i]].text).replace(/\s+/g, " ");
     const sentence = word ? (text.split(/(?<=[.!?])\s+/).find((x) => x.toLowerCase().includes(word.toLowerCase())) || "") : "";
     $("noteWord").value = word;
     $("noteMeaning").value = "";

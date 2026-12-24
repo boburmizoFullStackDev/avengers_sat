@@ -58,7 +58,7 @@
     <div class="rrow head"><span>Question</span><span>Correct answer</span><span>Your answer</span><span></span></div>
     {% for item in result.items %}
     <div class="rrow">
-        <div class="rq">Question {{ forloop.counter }} <span class="diff diff-{{ item.question.difficulty }}">{{ item.question.get_difficulty_display }}</span>
+        <div class="rq">Question {{ forloop.counter }} {% if item.question.difficulty %}<span class="diff diff-{{ item.question.difficulty }}">{{ item.question.get_difficulty_display }}</span>{% endif %}
             {% if item.question.skill %}<small>{{ item.question.skill }}</small>{% endif %}</div>
         <div class="rcell"><small>Correct answer</small><b class="ok">{{ item.key }}</b></div>
         <div class="rcell"><small>Your answer</small>{% if item.given %}<b class="{% if item.correct %}ok{% else %}bad{% endif %}">{{ item.given }}</b>{% else %}<b class="omit">Omitted</b>{% endif %}</div>

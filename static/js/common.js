@@ -38,6 +38,14 @@
     return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
+  // Question text: escaped, except <u>, <b>, <i>. "\\$" is a real dollar sign, kept away from KaTeX in its own span.
+  // Same rules as exams/richtext.py.
+  function richText(s) {
+    return escapeHtml(s).replace(/&lt;(\/?)([ubi])&gt;/g, "<$1$2>")
+      .replace(/\\\$|\$\$[\s\S]*?\$\$|\$(?:\\.|[^$\\])*\$/g, (m) => (m === "\\$" ? "<span>$</span>" : m));
+  }
+  const plainText = (s) => String(s ?? "").replace(/<\/?[ubi]>/g, "").replace(/\\\$/g, "$");
+
   // Exam screen: Desmos as a floating window (drag by its bar, resize from the corner).
   const DESMOS_URL = "https://www.desmos.com/testing/collegeboard/graphing";
   function calculator() {
@@ -91,7 +99,7 @@
 
   const ICON_MARK = '<svg viewBox="0 0 18 22" aria-hidden="true"><path d="M2 2.5A1.5 1.5 0 0 1 3.5 1h11A1.5 1.5 0 0 1 16 2.5V20l-7-4.5L2 20z" stroke-linejoin="round"/></svg>';
 
-  window.SAT = { api, getCookie, renderMath, escapeHtml, calculator, navPopup, ICON_MARK };
+  window.SAT = { api, getCookie, renderMath, escapeHtml, richText, plainText, calculator, navPopup, ICON_MARK };
 
   window.addEventListener("load", () => renderMath(document.body));
 

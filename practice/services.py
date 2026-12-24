@@ -4,6 +4,8 @@ Only questions of practice banks and homework sets can be checked here, so this 
 reveal the answers of a mock test.
 """
 import random
+from collections import Counter
+from dataclasses import dataclass, field
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -11,11 +13,14 @@ from django.utils import timezone
 
 from attempts.services import public_question
 from exams.grading import clean_answer, is_correct, key_dict, key_text
-from exams.models import Question, Test
+from exams.models import DIFFICULTY_CHOICES, TOPIC_SEP, Question, Test
 
-from .models import HISTORY_LIMIT, NOTE_LIMIT, SESSION_LIMIT, PracticeAttempt, PracticeSession, VocabNote
+from .models import HISTORY_LIMIT, NOTE_LIMIT, SESSION_LIMIT, PracticeAttempt, PracticeFlag, PracticeSession, VocabNote
 
 PRACTICE_KINDS = ('practice_bank', 'homework')
+SESSION_QUESTIONS = 200    # most questions in one session
+PACE = {'math': 95, 'english': 71}    # seconds per question on the real test (35 min / 22, 32 min / 27)
+MAX_TIME = SESSION_QUESTIONS * max(PACE.values())
 
 
 def practice_questions():
@@ -23,27 +28,128 @@ def practice_questions():
     return Question.objects.filter(test__kind__in=PRACTICE_KINDS, test__is_active=True, module__isnull=False)
 
 
-def bank_questions(subject, skill='', difficulty=''):
-    qs = practice_questions().filter(test__kind='practice_bank', subject=subject)
-    if skill:
-        qs = qs.filter(skill=skill)
-    if difficulty:
-        qs = qs.filter(difficulty=difficulty)
-    return qs.order_by('test__order', 'module__order', 'order')
+def bank_questions(subject):
+    return (practice_questions().filter(test__kind='practice_bank', subject=subject)
+            .order_by('test__order', 'module__order', 'order'))
 
 
-def bank_skills(subject):
-    """[(skill, count)] in the bank for one subject."""
-    return list(practice_questions().filter(test__kind='practice_bank', subject=subject).exclude(skill='')
-                .values_list('skill').annotate(n=Count('id')).order_by('skill'))
+# Choices of the "Solved", "Marked for Review" and "Redo List" menus.
+SOLVED_CHOICES = [('', 'All'), ('new', 'Not tried yet'), ('unsolved', 'Not solved yet'), ('solved', 'Solved'),
+                  ('first', 'Solved on the first try'), ('missed', 'Missed on the first try')]
+MARKED_CHOICES = [('', 'All'), ('yes', 'Marked'), ('no', 'Not marked')]
+REDO_CHOICES = [('', 'All'), ('yes', 'In the redo list'), ('no', 'Not in the list')]
+
+UNSORTED = 'Not sorted into a type yet'    # questions that stop above the last level of the topic tree
 
 
-def pick_questions(user, subject, skill='', difficulty='', count=10, only_new=False, seed=None):
-    qs = bank_questions(subject, skill, difficulty)
-    if only_new:
-        qs = qs.exclude(practice_attempts__user=user)
-    ids = list(qs.values_list('qid', flat=True))
-    if count and len(ids) > count:
+@dataclass
+class Filters:
+    """The advanced filter. Empty means "any"."""
+    topics: list = field(default_factory=list)      # topic paths: "Algebra", "Algebra > Linear functions"
+    difficulties: list = field(default_factory=list)
+    solved: str = ''
+    marked: str = ''
+    redo: str = ''
+    in_tests: bool = True                            # False leaves out questions that full practice tests also use
+
+    @classmethod
+    def from_query(cls, data):
+        def one(name, choices):
+            value = data.get(name, '')
+            return value if value in dict(choices) else ''
+
+        levels = [d for d, _ in DIFFICULTY_CHOICES]
+        picked = [d for d in levels if d in data.getlist('difficulty')]
+        return cls(topics=[t for t in data.getlist('topic') if t][:300],
+                   difficulties=picked if len(picked) < len(levels) else [],
+                   solved=one('solved', SOLVED_CHOICES), marked=one('marked', MARKED_CHOICES),
+                   redo=one('redo', REDO_CHOICES), in_tests=data.get('in_tests') != 'exclude')
+
+
+def question_state(attempt):
+    """What the "Solved" menu looks at: new, first, solved (after a miss) or missed (tried, not solved)."""
+    if attempt is None or not (attempt.tries or attempt.revealed):
+        return 'new'
+    if attempt.solved:
+        return 'first' if attempt.correct else 'solved'
+    return 'missed'
+
+
+# Menu value -> the states it lets through.
+SOLVED_STATES = {'new': {'new'}, 'unsolved': {'new', 'missed'}, 'solved': {'first', 'solved'}, 'first': {'first'},
+                 'missed': {'missed', 'solved'}}
+
+
+def bank_rows(user, subject):
+    """One light row per bank question with everything the filter needs, in bank order."""
+    attempts = {a.question_id: a for a in PracticeAttempt.objects.filter(user=user, question__subject=subject)
+                .defer('history')}
+    flags = {f.question_id: f for f in PracticeFlag.objects.filter(user=user, question__subject=subject)}
+    rows = []
+    for q in bank_questions(subject).only('id', 'qid', 'topic', 'skill', 'difficulty', 'in_tests'):
+        flag = flags.get(q.id)
+        rows.append({'qid': q.qid, 'path': q.topic_path, 'difficulty': q.difficulty, 'in_tests': q.in_tests,
+                     'state': question_state(attempts.get(q.id)), 'marked': bool(flag and flag.marked),
+                     'redo': bool(flag and flag.redo)})
+    return rows
+
+
+def _on_topic(path, topics):
+    """`topics` are paths; one that ends in UNSORTED means only the questions right at that level."""
+    if not topics:
+        return True
+    prefixes = {TOPIC_SEP.join(path[:i]) for i in range(1, len(path) + 1)}
+    return bool(prefixes & topics) or TOPIC_SEP.join([*path, UNSORTED]) in topics
+
+
+def row_matches(row, filters, topics=None):
+    topics = set(filters.topics) if topics is None else topics
+    return (_on_topic(row['path'], topics)
+            and (not filters.difficulties or row['difficulty'] in filters.difficulties)
+            and (filters.in_tests or not row['in_tests'])
+            and (not filters.solved or row['state'] in SOLVED_STATES[filters.solved])
+            and (not filters.marked or row['marked'] == (filters.marked == 'yes'))
+            and (not filters.redo or row['redo'] == (filters.redo == 'yes')))
+
+
+def topic_tree(rows):
+    """Nested nodes {name, path, n, tried, pct, children} for the question bank page."""
+    def build(rows, depth, prefix):
+        nodes, unsorted = {}, []
+        for row in rows:
+            if len(row['path']) > depth:
+                nodes.setdefault(row['path'][depth], []).append(row)
+            else:
+                unsorted.append(row)
+        out = [node(name, group, depth, prefix) for name, group in nodes.items()]
+        if out and unsorted:
+            out.append(node(UNSORTED, unsorted, None, prefix) | {'unsorted': True})
+        return out
+
+    def node(name, group, depth, prefix):
+        path = [*prefix, name]
+        tried = sum(r['state'] != 'new' for r in group)
+        return {'name': name, 'path': TOPIC_SEP.join(path), 'n': len(group), 'tried': tried,
+                'pct': round(100 * tried / len(group)),
+                'children': build(group, depth + 1, path) if depth is not None else []}
+
+    return build(rows, 0, [])
+
+
+def facets(rows):
+    """Rows grouped for the live "questions match" count: [[path, difficulty, in_tests, state, marked, redo, n], ...]."""
+    groups = Counter()
+    for r in rows:
+        groups[(TOPIC_SEP.join(r['path']), r['difficulty'], r['in_tests'], r['state'], r['marked'], r['redo'])] += 1
+    return [[*key, n] for key, n in groups.items()]
+
+
+def pick_questions(user, subject, filters=None, count=10, seed=None):
+    filters = filters or Filters()
+    topics = set(filters.topics)
+    ids = [r['qid'] for r in bank_rows(user, subject) if row_matches(r, filters, topics)]
+    count = min(count, SESSION_QUESTIONS) if count > 0 else SESSION_QUESTIONS
+    if len(ids) > count:
         ids = sorted(random.Random(seed).sample(ids, count), key=ids.index)
     return ids
 
@@ -67,17 +173,15 @@ def _reveal_payload(question):
 
 
 @transaction.atomic
-def check(user, qid, answer=None, reveal=False, seconds=None):
+def check(user, qid, answer=None, reveal=False, seconds=None, clean=False):
     """Check one practice answer. A wrong answer gets only {"correct": false}; a right one or a reveal
-    also gets the answer and the solution. Returns (payload, error)."""
+    also gets the answer and the solution. A miss puts the question on the redo list; a right answer without
+    a miss in this session (`clean`) takes it off again. Returns (payload, error)."""
     question = practice_questions().select_related('key').filter(qid=qid).first()
     if question is None or not hasattr(question, 'key'):
         return None, 'Unknown practice question.'
     attempt, _ = PracticeAttempt.objects.select_for_update().get_or_create(user=user, question=question)
-    try:
-        seconds = max(0, min(int(seconds or 0), 6 * 3600))
-    except (TypeError, ValueError):
-        seconds = 0
+    seconds = _seconds(seconds, 6 * 3600)
     now = timezone.now().isoformat()
     if reveal:
         if attempt.tries == 0 and not attempt.revealed:
@@ -85,6 +189,7 @@ def check(user, qid, answer=None, reveal=False, seconds=None):
         attempt.revealed = True
         attempt.history = (attempt.history + [{'answer': '', 'ok': False, 'revealed': True, 'seconds': seconds, 'at': now}])[-HISTORY_LIMIT:]
         attempt.save()
+        set_flag(user, question, redo=True)
         return {'correct': False, 'revealed': True, **_reveal_payload(question), 'history': attempt.history}, None
 
     given = clean_answer(answer)
@@ -98,10 +203,40 @@ def check(user, qid, answer=None, reveal=False, seconds=None):
     attempt.solved = attempt.solved or ok
     attempt.history = (attempt.history + [{'answer': given, 'ok': ok, 'seconds': seconds, 'at': now}])[-HISTORY_LIMIT:]
     attempt.save()
+    if not ok:
+        set_flag(user, question, redo=True)
+    elif clean:
+        set_flag(user, question, redo=False)
     payload = {'correct': ok, 'history': attempt.history}
     if ok:
         payload.update(_reveal_payload(question))
     return payload, None
+
+
+def set_flag(user, question, **values):
+    """Set marked/redo on a question; nothing is stored while both are off."""
+    if not any(values.values()):
+        PracticeFlag.objects.filter(user=user, question=question).update(**values)
+        PracticeFlag.objects.filter(user=user, question=question, marked=False, redo=False).delete()
+    else:
+        PracticeFlag.objects.update_or_create(user=user, question=question, defaults=values)
+
+
+def flag_question(user, qid, data):
+    """{"marked": bool} and/or {"redo": bool} from the session page. Returns (flags, error)."""
+    question = practice_questions().filter(qid=qid).first()
+    if question is None:
+        return None, 'Unknown practice question.'
+    for name in ('marked', 'redo'):
+        if name in data:
+            set_flag(user, question, **{name: bool(data[name])})
+    return flags(user, [question.qid]).get(question.qid, {'marked': False, 'redo': False}), None
+
+
+def flags(user, qids):
+    """{qid: {marked, redo}} for the questions that have a flag."""
+    rows = PracticeFlag.objects.filter(user=user, question__qid__in=qids).values_list('question__qid', 'marked', 'redo')
+    return {qid: {'marked': marked, 'redo': redo} for qid, marked, redo in rows}
 
 
 def solution(user, qid):
@@ -130,8 +265,15 @@ def skill_accuracy(user, subject=None):
 
 # ---------- sessions ----------
 
+def _seconds(value, most):
+    try:
+        return max(0, min(int(value or 0), most))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _clean_session(data):
-    ids = [str(q)[:60] for q in (data.get('ids') or []) if isinstance(q, str)][:200]
+    ids = [str(q)[:60] for q in (data.get('ids') or []) if isinstance(q, str)][:SESSION_QUESTIONS]
     known = set(practice_questions().filter(qid__in=ids).values_list('qid', flat=True))
     ids = [q for q in ids if q in known]
     state = {}
@@ -144,11 +286,13 @@ def _clean_session(data):
         index = max(0, min(int(data.get('i') or 0), max(len(ids) - 1, 0)))
     except (TypeError, ValueError):
         index = 0
+    limit = _seconds(data.get('limit'), MAX_TIME)
     subject = data.get('subject') if data.get('subject') in ('math', 'english') else 'math'
     homework = str(data.get('homework') or '')[:80]
     if homework and not Test.objects.filter(slug=homework, kind='homework').exists():
         homework = ''
     return {'question_ids': ids, 'state': state, 'marked': marked, 'index': index, 'subject': subject,
+            'time_limit': limit, 'time_left': _seconds(data.get('left'), limit),
             'title': str(data.get('title') or 'Practice session')[:200], 'homework': homework}
 
 

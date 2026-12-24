@@ -7,12 +7,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
 from attempts.views import _api_login_required, _json_body
-from exams.models import DIFFICULTY_CHOICES, SUBJECT_CHOICES, Test
+from exams.models import DIFFICULTY_CHOICES, SUBJECT_CHOICES, TOPIC_SEP, Test
 
 from . import services
 from .models import PracticeAttempt, PracticeSession, VocabNote
 
-COUNTS = [10, 20, 30, 0]
+COUNTS = [10, 20, 30, 40]
 
 
 def _subjects(user):
@@ -23,23 +23,26 @@ def _subjects(user):
 @login_required
 def practice(request):
     subjects = _subjects(request.user)
-    subject = request.GET.get('subject') if request.GET.get('subject') in dict(subjects) else subjects[0][0]
-    tried = {s['skill']: s for s in services.skill_accuracy(request.user, subject)}
-    skills = []
-    for skill, n in services.bank_skills(subject):
-        t = tried.get(skill, {})
-        done = min(t.get('n', 0), n)
-        skills.append({'skill': skill, 'n': n, 'tried': done, 'pct': round(100 * done / n) if n else 0,
-                       'first_try': t.get('first_try', 0)})
+    totals = {key: services.bank_questions(key).count() for key, _ in subjects}
+    subject = request.GET.get('subject')
+    if subject not in totals:  # no choice made: open the first subject that has questions
+        subject = next((key for key in totals if totals[key]), subjects[0][0])
+    rows = services.bank_rows(request.user, subject)
     return render(request, 'practice/practice.html', {
-        'subjects': subjects,
+        'subjects': [(key, label, totals[key]) for key, label in subjects],
         'subject': subject,
         'subject_label': dict(subjects)[subject],
-        'skills': skills,
-        'chosen_skill': request.GET.get('skill', ''),
+        'tree': services.topic_tree(rows),
         'difficulties': DIFFICULTY_CHOICES,
+        'solved_choices': services.SOLVED_CHOICES,
+        'marked_choices': services.MARKED_CHOICES,
+        'redo_choices': services.REDO_CHOICES,
         'counts': COUNTS,
-        'total': services.bank_questions(subject).count(),
+        'max_count': services.SESSION_QUESTIONS,
+        'pace': services.PACE[subject],
+        'total': totals[subject],
+        'facets': {'rows': services.facets(rows), 'states': {k: sorted(v) for k, v in services.SOLVED_STATES.items()},
+                   'sep': TOPIC_SEP, 'unsorted': services.UNSORTED},
         'sessions': PracticeSession.objects.filter(user=request.user)[:8],
     })
 
@@ -53,7 +56,7 @@ def _session_page(request, *, mode, questions, session=None, title='', subject='
         'session': session,
         'config': {
             'user': request.user.pk, 'mode': mode, 'title': title, 'subject': subject, 'homework': homework,
-            'history': services.history(request.user, qids),
+            'history': services.history(request.user, qids), 'flags': services.flags(request.user, qids),
         },
     })
 
@@ -64,20 +67,26 @@ def practice_new(request):
     subject = request.GET.get('subject', '')
     if subject not in subjects:
         return redirect('practice')
-    skill = request.GET.get('skill', '')
-    difficulty = request.GET.get('difficulty', '')
+    filters = services.Filters.from_query(request.GET)
+    if request.GET.get('start'):    # the play button of one topic
+        filters.topics = [request.GET['start']]
+    count = request.GET.get('count', '10')
     try:
-        count = int(request.GET.get('count', 10))
+        count = max(1, int(request.GET.get('custom', '') if count == 'custom' else count))
     except ValueError:
         count = 10
-    ids = services.pick_questions(request.user, subject, skill, difficulty, count, request.GET.get('only_new') == '1')
+    ids = services.pick_questions(request.user, subject, filters, count)
     if not ids:
         messages.info(request, 'No questions match these filters. Try other ones.')
         return redirect(f"/practice/?subject={subject}")
-    parts = [subjects[subject], skill or 'all skills', dict(DIFFICULTY_CHOICES).get(difficulty, '')]
-    title = ' · '.join(p for p in parts if p)
+    limit = services.PACE[subject] * len(ids) if request.GET.get('timing') == 'timed' else 0
+    names = [t.split(TOPIC_SEP)[-1] for t in filters.topics]
+    levels = dict(DIFFICULTY_CHOICES)
+    parts = [subjects[subject], ', '.join(names) if 0 < len(names) < 4 else f'{len(names)} topics' if names else 'all topics',
+             ', '.join(levels[d] for d in filters.difficulties), 'Timed' if limit else '']
+    title = ' · '.join(p for p in parts if p)[:200]
     return _session_page(request, mode='new', questions=services.bundle(ids), title=title, subject=subject,
-                         session={'ids': ids})
+                         session={'ids': ids, 'limit': limit, 'left': limit})
 
 
 @login_required
@@ -155,8 +164,9 @@ def session_delete(request, id):
 
 @_api_login_required
 def api_questions(request):
-    ids = [q for q in request.GET.get('ids', '').split(',') if q][:200]
-    return JsonResponse({'questions': services.bundle(ids), 'history': services.history(request.user, ids)})
+    ids = [q for q in request.GET.get('ids', '').split(',') if q][:services.SESSION_QUESTIONS]
+    return JsonResponse({'questions': services.bundle(ids), 'history': services.history(request.user, ids),
+                         'flags': services.flags(request.user, ids)})
 
 
 @require_POST
@@ -169,10 +179,23 @@ def api_check(request):
         payload, error = services.solution(request.user, data.get('qid'))
     else:
         payload, error = services.check(request.user, data.get('qid'), data.get('answer'), bool(data.get('reveal')),
-                                        data.get('seconds'))
+                                        data.get('seconds'), clean=bool(data.get('clean')))
     if error:
         return JsonResponse({'error': error}, status=400)
     return JsonResponse(payload)
+
+
+@require_POST
+@_api_login_required
+def api_flag(request):
+    """{qid, marked?, redo?}: Mark for Review and the redo list, remembered for the question bank filters."""
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    flags, error = services.flag_question(request.user, data.get('qid'), data)
+    if error:
+        return JsonResponse({'error': error}, status=400)
+    return JsonResponse(flags)
 
 
 @require_http_methods(['POST', 'PUT'])

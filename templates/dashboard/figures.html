@@ -14,7 +14,7 @@
                 </div>
                 <div class="card-body">
                     {{ html }}
-                    {% if forloop.first %}<div class="small text-muted mt-2 q-text">{{ item.question.text|truncatechars:160 }}</div>{% endif %}
+                    {% if forloop.first %}<div class="small text-muted mt-2 q-text">{{ item.question.text|striptags|truncatechars:160 }}</div>{% endif %}
                 </div>
             </div>
         </div>

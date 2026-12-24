@@ -1,0 +1,95 @@
+{
+ "slug": "english-question-bank",
+ "title": "Reading & Writing question bank",
+ "subject": "english",
+ "kind": "practice_bank",
+ "description": "Reading and Writing practice questions by skill, with explanations for every choice.",
+ "order": 100,
+ "modules": [
+  {
+   "order": 1,
+   "name": "Command of Evidence: Textual",
+   "section": "rw"
+  },
+  {
+   "order": 2,
+   "name": "Command of Evidence: Quantitative",
+   "section": "rw"
+  },
+  {
+   "order": 3,
+   "name": "Inferences",
+   "section": "rw"
+  },
+  {
+   "order": 4,
+   "name": "Words in Context",
+   "section": "rw"
+  },
+  {
+   "order": 5,
+   "name": "Text Structure and Purpose",
+   "section": "rw"
+  },
+  {
+   "order": 6,
+   "name": "Cross-Text Connections",
+   "section": "rw"
+  },
+  {
+   "order": 7,
+   "name": "Rhetorical Synthesis",
+   "section": "rw"
+  },
+  {
+   "order": 8,
+   "name": "Transitions",
+   "section": "rw"
+  },
+  {
+   "order": 9,
+   "name": "Foundation Grammar: Complements",
+   "section": "rw"
+  },
+  {
+   "order": 10,
+   "name": "Foundation Grammar: Modifiers",
+   "section": "rw"
+  },
+  {
+   "order": 11,
+   "name": "Foundation Grammar: Objects",
+   "section": "rw"
+  },
+  {
+   "order": 12,
+   "name": "Foundation Grammar: Parts of speech",
+   "section": "rw"
+  },
+  {
+   "order": 13,
+   "name": "Foundation Grammar: Passive voice",
+   "section": "rw"
+  },
+  {
+   "order": 14,
+   "name": "Foundation Grammar: Sentences, phrases and clauses",
+   "section": "rw"
+  },
+  {
+   "order": 15,
+   "name": "Foundation Grammar: The five sentence patterns",
+   "section": "rw"
+  },
+  {
+   "order": 16,
+   "name": "Foundation Grammar: Types of subjects",
+   "section": "rw"
+  },
+  {
+   "order": 17,
+   "name": "Foundation Grammar: Verb tenses",
+   "section": "rw"
+  }
+ ]
+}

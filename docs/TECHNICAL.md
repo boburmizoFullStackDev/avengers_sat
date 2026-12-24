@@ -92,7 +92,7 @@ Every page is a function-based view that renders a template extending `templates
 | `/tests/<slug>/take/` | test screen | student |
 | `/tests/<slug>/review/` | score, rank and (when `show_review`) answers + explanations | student, after submitting |
 | `/results/` | own submissions with rank, saved practice sessions, per-skill accuracy | student |
-| `/practice/` | question bank filters (subject, skill, difficulty, count) | student |
+| `/practice/` | question bank: topic tree, advanced filter, volume, timed/untimed (section 6.7) | student |
 | `/practice/session/new/?...` | new session (picks questions) | student |
 | `/practice/session/` | the unsaved session stored in this browser | student |
 | `/practice/session/<id>/` | a saved session | its owner |
@@ -120,7 +120,8 @@ and the CSRF token (`X-CSRFToken`, sent by `SAT.api()` in `static/js/common.js`)
 | `POST /api/tests/<slug>/route/` | `{section, answers}` → `{route: "easy" | "hard"}`, nothing else |
 | `POST /api/tests/<slug>/submit/` | `{answers, startedAt, activeSec, moduleSec}` → `{score, total, durationSec, review}` |
 | `GET /api/practice/questions/?ids=a,b` | public questions + the student's history for them |
-| `POST /api/practice/check/` | `{qid, answer, seconds}` / `{qid, reveal: true}` / `{qid, solution: true}` |
+| `POST /api/practice/flag/` | `{qid, marked?, redo?}`: Mark for Review / redo list, kept across sessions |
+| `POST /api/practice/check/` | `{qid, answer, seconds, clean}` (`clean`: no miss in this session yet) / `{qid, reveal: true}` / `{qid, solution: true}` |
 | `POST /api/practice/sessions/` | save a session to Results; `PUT` with `serverId` updates it |
 | `DELETE /api/practice/sessions/<id>/` | delete a saved session |
 | `GET/POST /api/notes/`, `DELETE /api/notes/<id>/` | vocabulary notes |
@@ -183,7 +184,8 @@ Plain `django.contrib.auth` with sessions. No email verification, no social logi
 | `attempts.TestProgress` | user, test, answers, marks, module (index), module_started/ended `{order: ms}`, routes, active_sec, started_at, saved_at (ms) | `unique (user, test)`; deleted on submit |
 | `attempts.Submission` | user, test, answers, score, total, route, started_at, submitted_at, duration_sec, module_sec, overtime, auto_submitted | `unique (user, test)`: one per student per test |
 | `practice.PracticeAttempt` | user, question, correct (first try), given, tries, solved, revealed, history (last 40) | `unique (user, question)` |
-| `practice.PracticeSession` | user, subject, title, homework, question_ids, index, marked, state `{qid: {w, s, r, a}}` | max 60 per student |
+| `practice.PracticeFlag` | user, question, marked, redo | `unique (user, question)`; no row while both are off |
+| `practice.PracticeSession` | user, subject, title, homework, question_ids, index, marked, state `{qid: {w, s, r, a}}`, time_limit, time_left (0 = untimed) | max 60 per student |
 | `practice.VocabNote` | user, word, meaning, question, context | max 1,500 per student |
 | `support.Feedback` | user (NULL for guests), category, message, contact, page, sender_key, is_read | 8 per sender per Tashkent day |
 
@@ -259,6 +261,15 @@ the student's own grid-in mistake explained (from `mistakes`), the other common 
 - A new session lives only in `localStorage` (`avsat-practice-v1:<user>`; homework: `avsat-hw-v1:<user>:<slug>`)
   until the student presses "Save to Results". Then it is a `PracticeSession`, synced 1.2 s after each change and
   with `keepalive` when the page closes.
+- **Question bank page** ([static/js/bank.js](../static/js/bank.js)): topics come from `Question.topic` ("Domain > Skill > Type"),
+  built into a tree by `topic_tree()`; questions that stop above the last level are shown as "Not sorted into a type yet".
+  Any mix of topics can be ticked; a play button starts one topic at once with the current filters.
+  `Filters` + `row_matches()` decide what matches; `bank.js` repeats the same rules on `facets()` for the live count.
+  Difficulty takes several levels (none or all = no filter, which also includes unlabelled questions).
+- **Volume** 10/20/30/40/custom, at most `SESSION_QUESTIONS` (200). **Timed** sessions get the pace of the real test (`PACE`,
+  seconds per question), count down only while the page is open, and may be finished after 0:00.
+- **Redo list** (`PracticeFlag.redo`): a wrong answer or a shown answer puts the question on it, a right answer without a miss
+  in that session takes it off; the button on the question does both by hand.
 - Vocabulary: on a Reading & Writing question, select a word and press "Save a word" (word, meaning, the sentence).
 
 ---
@@ -351,8 +362,10 @@ before exactly one `easy` and one `hard` module.
     "qid": "dec1-m-01",                     permanent and unique across ALL tests
     "module": 1,                            a module "order" from meta.json
     "order": 1,
+    "topic": ["Algebra", "Linear equations in one variable"],    optional: Domain, Skill, Type... = the question bank tree
+    "in_tests": false,                      optional: true = also used in a full practice test (question bank filter)
     "skill": "Linear equations in one variable",
-    "difficulty": "easy",                   "easy" | "medium" | "hard"
+    "difficulty": "easy",                   "easy" | "medium" | "hard"; "" = not labelled
     "type": "mc",                           "mc" | "num"
     "text": "If $3x + 5 = 20$, what is $x$?",
     "figure": null,                         a figure spec (section 11) or null
@@ -363,6 +376,9 @@ before exactly one `easy` and one `hard` module.
 
 A `num` (grid-in) question has `"choices": []`. A "which graph…" question gives each choice a `figure` instead of `text`.
 Text is plain text with KaTeX: `$...$` inline, `$$...$$` display; in JSON a backslash is written `\\` (`"$\\frac{1}{2}$"`).
+A real dollar sign is `\$` (`"\\$5"` in JSON). Three tags work in texts, choices, table cells and explanations: `<u>`, `<b>`, `<i>`;
+everything else is escaped ([exams/richtext.py](../exams/richtext.py), and `SAT.richText()` in the browser).
+For a Reading & Writing question put the passage first, an empty line, then the question.
 
 ### key.json
 
@@ -402,6 +418,10 @@ that has submissions or practice attempts: such a question is detached from its 
 from the test but old results keep it). Questions without attempts that were removed from the files are deleted.
 
 `content/tests/_sample/` is a small sample test (graph, table, number line, geometry, graph choices, grid-ins).
+`content/tests/english-question-bank/` is the Reading & Writing bank: the 1,319 published questions of the Sat_bek export
+of 22 December 2026, one module per skill. qids are the export's ids in lower case (`sat-rw-000001`).
+`content/tests/algebra-question-bank/` is the Math > Algebra bank: 679 questions with explanations from the College Board question
+bank PDF, one module per skill. qids are `sat-math-<College Board id>`; formulas are KaTeX and graphs are figure specs.
 
 ---
 
@@ -412,6 +432,11 @@ call `{{ question.figure|render_figure }}`, which returns inline SVG (an HTML ta
 style. An invalid spec shows a small "Figure error" box instead of breaking the page; `validate_content` catches it first.
 Every spec may set `width` and `height` (60–1200 px).
 
+The style copies the charts of the official digital SAT practice tests: serif text, plain-weight titles, thin black grid
+lines, grey bars with black outlines, and lines told apart by dash and marker (triangle, square, circle, star), never by
+colour. Constants are in [exams/figures/svg.py](../exams/figures/svg.py). For `line`, `bar` and `histogram`, `height` is the
+plot area only; titles and names wrap by themselves (`\n` forces a break) and the legend is a box under the chart.
+
 ### graph: coordinate plane
 
 ```json
@@ -420,13 +445,15 @@ Every spec may set `width` and `height` (60–1200 px).
   "x": [-2, 6], "y": [-3, 8],              axis ranges (required)
   "grid": 1,                               grid step, or [xstep, ystep]; 0 = no grid
   "ticks": 2,                              number step on the axes (default: the grid step)
-  "numbers": true, "xlabel": "x", "ylabel": "y",
+  "numbers": true, "xlabel": "x", "ylabel": "y",      letters at the ends of the axes
+  "title": "...", "xtitle": "Time (hours)", "ytitle": "...",      names around the graph
   "plots": [
     {"fn": "x^2 - 4*x + 3", "domain": [-1, 5], "label": "f", "dashed": false},
     {"fn": "2x + 1", "shade": "above"},    inequality shading: "above" | "below"
     {"points": [[1, 0], [3, 0]], "label": true},     label true = "(1, 0)"; or ["A", "B"]; "open": true for open dots
     {"segment": [[0, 0], [2, 3]], "dashed": true},
-    {"vline": 3, "shade": "left"},  {"hline": 2}
+    {"vline": 3, "shade": "left"},  {"hline": 2},
+    {"region": [[0, 0], [4, 2], [4, 0]]}   shaded polygon, e.g. the solutions of a system of inequalities
   ]
 }
 ```
@@ -443,12 +470,12 @@ is checked against it unless it says `"free": true`.
 | type | fields |
 |---|---|
 | `scatter` | `points: [[x, y], ...]`, optional `x`, `y`, `grid`, `fit: "linear"` (least squares) or `{"fn": "..."}`, `xlabel`, `ylabel`, `title` |
-| `line` | `points: [[x, y], ...]` or `series: [{name, points, dashed}]`, `x`, `y`, `markers`, labels, `title` |
-| `bar` | `categories: [...]`, `values: [...]` or `series: [{name, values}]`, `y`, `ystep`, `xlabel`, `ylabel`, `title` |
+| `line` | `points: [[x, y], ...]` or `series: [{name, points, dashed}]`, `x`, `xstep`, `x_reverse` (larger values on the left), `y`, `ystep`, `markers`, labels, `title` |
+| `bar` | `categories: [...]`, `values: [...]` or `series: [{name, values, marks}]` (`marks`: a text over each bar, e.g. `["*", ""]`), `stacked`, `horizontal`, `value_labels: "%"`, `refline: {value, label}`, `y`, `ystep`, `xlabel`, `ylabel`, `title` |
 | `histogram` | `edges: [0, 10, 20]`, `counts: [n, n]` (one per bin), `y`, `ystep`, labels, `title` |
 | `boxplot` | `boxes: [{label, min, q1, median, q3, max}` or `{label, data: [...]}]`, `x`, `step`, `xlabel`, `title` |
 | `dotplot` | `values: [...]` or `counts: {"3": 2}`, `x`, `step`, `xlabel`, `title` |
-| `table` | `headers: [...]`, `rows: [[...], ...]`, `caption`, `row_headers` (cells may contain KaTeX) |
+| `table` | `headers: [...]`, `rows: [[...], ...]`, `caption`, `row_headers`, `notes: [...]` (cells may contain KaTeX) |
 | `numberline` | `x: [min, max]`, `step`, `labels`, `points: [{x, open, label}]`, `rays: [{from, dir: "left"/"right", open}]`, `segments: [{from, to, open: [bool, bool]}]` |
 | `geometry` | `points: {"A": [x, y]}` (names starting with `_` are not labelled), `polygons: [["A","B","C"]]`, `segments: [["A","B"] or {from, to, dashed}]`, `sides: [{from, to, label, draw, dashed}]`, `circles: [{center, r} or {center, through}]`, `arcs: [{center, r, from, to, label}]` (degrees, counter-clockwise), `angles: [{at, from, to, right, label}]`, `ticks: [{from, to, count}]`, `labels: [{at, text, dx, dy}]`, `hide_points`, `not_to_scale` |
 

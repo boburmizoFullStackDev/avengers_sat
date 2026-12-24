@@ -99,10 +99,10 @@ Progress is written to localStorage on every change and sent to the server in a 
       `<button type="button" class="qmark${marked ? " on" : ""}" data-mark aria-pressed="${marked}">${SAT.ICON_MARK} Mark for Review</button></div>` +
       '<div class="qhead-rule"></div>';
     html += q.figure;
-    html += `<div class="q-text">${esc(q.text)}</div>`;
+    html += `<div class="q-text">${SAT.richText(q.text)}</div>`;
     if (q.type === "mc") {
       html += q.choices.map((c) => `<button type="button" class="choice${given === c.id ? " selected" : ""}" data-choice="${esc(c.id)}"` +
-        ` aria-pressed="${given === c.id}"${locked ? " disabled" : ""}><span class="letter">${esc(c.id)}</span><span class="ctext">${esc(c.text)}${c.figure}</span></button>`).join("");
+        ` aria-pressed="${given === c.id}"${locked ? " disabled" : ""}><span class="letter">${esc(c.id)}</span><span class="ctext">${SAT.richText(c.text)}${c.figure}</span></button>`).join("");
     } else {
       html += `<div class="gridin"><label for="numAnswer">Your answer (up to 6 characters, e.g. 3.5, 7/2, -1/3)</label>
         <input id="numAnswer" maxlength="6" autocomplete="off" inputmode="decimal" value="${esc(given)}"${locked ? " disabled" : ""}>
