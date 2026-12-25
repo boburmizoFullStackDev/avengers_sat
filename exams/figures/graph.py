@@ -17,6 +17,8 @@
     {"segment": [[0, 0], [2, 3]], "dashed": false},
     {"vline": 3, "dashed": true, "shade": "left" | "right"},
     {"hline": 2, "dashed": true},
+    {"circle": [2, -1, 3]},                                    center x, center y, radius
+    {"note": "(2, k)", "at": [2.3, 8]},                        a text at a place
     {"region": [[0, 0], [4, 2], [4, 0]]}                       shaded polygon, e.g. a system of inequalities
   ]
 }
@@ -74,8 +76,15 @@ def validate(spec):
             reg = p['region']
             if not (isinstance(reg, list) and len(reg) >= 3 and all(_is_xy(a) for a in reg)):
                 errors.append(f'plots[{i}].region must be a list of at least three [x, y] corners.')
+        elif 'circle' in p:
+            c = p['circle']
+            if not (isinstance(c, list) and len(c) == 3 and all(isinstance(v, (int, float)) for v in c) and c[2] > 0):
+                errors.append(f'plots[{i}].circle must be [center x, center y, radius].')
+        elif 'note' in p:
+            if not _is_xy(p.get('at')):
+                errors.append(f'plots[{i}]: a note needs "at": [x, y].')
         elif 'points' not in p:
-            errors.append(f'plots[{i}] needs one of fn, points, segment, vline, hline, region.')
+            errors.append(f'plots[{i}] needs one of fn, points, segment, circle, note, vline, hline, region.')
         for pt in _points(p):
             if not _is_xy(pt):
                 errors.append(f'plots[{i}]: point {pt!r} must be [x, y].')
@@ -263,6 +272,14 @@ def render(spec, uid):
         elif 'region' in p:
             d = 'M' + ' L'.join(f'{svg.num(a)},{svg.num(b)}' for a, b in (plane.pt(*c) for c in p['region'])) + ' Z'
             shades.append(svg.path(d, color=None, fill=svg.FILL[0], opacity=0.45, clip=clip))
+        elif 'circle' in p:
+            cx, cy, radius = p['circle']
+            (x, y), rx, ry = plane.pt(cx, cy), radius * plane.w / (plane.x1 - plane.x0), radius * plane.h / (plane.y1 - plane.y0)
+            curves.append(svg.path(f'M{svg.num(x - rx)},{svg.num(y)} a{svg.num(rx)},{svg.num(ry)} 0 1 0 {svg.num(2 * rx)},0 '
+                                   f'a{svg.num(rx)},{svg.num(ry)} 0 1 0 {svg.num(-2 * rx)},0', color=color, width=2.2,
+                                   dashed=p.get('dashed', False), clip=clip))
+        elif 'note' in p:
+            marks.append(svg.text(*plane.pt(*p['at']), p['note'], size=14, italic=len(p['note']) == 1, halo=True))
         elif 'segment' in p:
             (x1, y1), (x2, y2) = p['segment']
             curves.append(svg.line(*plane.pt(x1, y1), *plane.pt(x2, y2), color, 2.2, p.get('dashed', False)))

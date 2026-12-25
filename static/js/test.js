@@ -133,7 +133,6 @@ Progress is written to localStorage on every change and sent to the server in a 
       book.show(q.qid, document.querySelectorAll("#split [data-pane]"), !isMath());
       X.bindCuts(area, (id) => cut(q.qid, id), render);
       X.bindFigures(area, q.qid);
-      $("notesTitle").textContent = `Notes · Question ${st.q + 1}`;
     }
     if (q && q.type === "mc") {
       area.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => answer(q.qid, b.dataset.choice)));
@@ -148,6 +147,7 @@ Progress is written to localStorage on every change and sent to the server in a 
     renderNav();
     if ($("desmosToggle")) $("desmosToggle").classList.toggle("d-none", !isMath());
     if (!isMath()) calc.close();
+    ref.allow(isMath());
     $("qpillText").textContent = `Question ${st.q + 1} of ${qs.length}`;
     $("prevBtn").disabled = st.q === 0;
     const atEnd = st.q >= qs.length - 1;
@@ -192,22 +192,23 @@ Progress is written to localStorage on every change and sent to the server in a 
     render();
   }
 
-  // ---------- notes and highlights ----------
-  const sheet = (open) => {
-    $("notesSheet").classList.toggle("open", open);
-    $("notesSheet").inert = !open;
-    $("notesToggle").classList.toggle("on", open);
-    $("notesToggle").setAttribute("aria-pressed", open);
-  };
+  // ---------- notes and highlights; new words (Reading & Writing) have their own sheet ----------
   const textOf = (qid) => T.modules.flatMap((m) => m.questions).find((q) => q.qid === qid).text;
   const book = X.notebook({
     user: cfg.user, data: read("question-notes"), urls: { question: cfg.noteUrl, words: cfg.wordUrl },
-    panel: $("notesPanel"), openPanel: () => sheet(true), textOf,
-    onChange: (any) => $("notesToggle").classList.toggle("has", any),
+    wordsPanel: $("wordsPanel"), textOf,
+    onWords: (n) => { if ($("wordsToggle")) $("wordsToggle").classList.toggle("has", n > 0); },
   });
-  sheet(false);
-  $("notesToggle").addEventListener("click", () => { const open = !$("notesSheet").classList.contains("open"); sheet(open); if (open) book.focus(); });
-  $("notesClose").addEventListener("click", () => sheet(false));
+  if ($("wordsToggle")) {
+    const sheet = (open) => {
+      $("wordsSheet").classList.toggle("open", open);
+      $("wordsSheet").inert = !open;
+      $("wordsToggle").classList.toggle("on", open);
+      $("wordsToggle").setAttribute("aria-pressed", open);
+    };
+    $("wordsToggle").addEventListener("click", () => sheet(!$("wordsSheet").classList.contains("open")));
+    $("wordsClose").addEventListener("click", () => sheet(false));
+  }
 
   // ---------- modules and submitting ----------
   async function nextModule(forced) {
@@ -344,6 +345,8 @@ Progress is written to localStorage on every change and sent to the server in a 
     unansweredText(current().questions) + "<p>You can submit only once.</p>", submit));
 
   const calc = SAT.calculator();
+  const ref = X.reference();
+  X.marksHelp();
   X.panes();
 
   document.addEventListener("visibilitychange", () => {

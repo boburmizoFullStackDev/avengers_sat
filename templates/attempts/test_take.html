@@ -29,9 +29,12 @@
         </div>
         <div class="exam-tools">
             {% if test.subject == 'math' %}
-            <button class="tool" id="desmosToggle" type="button" aria-pressed="false">{% include 'partials/icon.html' with name='calc' %}Calculator</button>
+            {% include 'partials/exam_parts.html' with part='mathtools' %}
             {% endif %}
-            <button class="tool" id="notesToggle" type="button" aria-pressed="false" aria-controls="notesSheet">{% include 'partials/icon.html' with name='notes' %}Notes</button>
+            {% include 'partials/exam_parts.html' with part='marks' %}
+            {% if test.subject == 'english' %}
+            <button class="tool" id="wordsToggle" type="button" aria-pressed="false" aria-controls="wordsSheet">{% include 'partials/icon.html' with name='word' %}New words</button>
+            {% endif %}
             <a class="tool" href="{% url 'mock_tests' %}" title="Your answers are saved. The timer keeps running.">{% include 'partials/icon.html' with name='logout' %}Exit</a>
         </div>
     </header>
@@ -40,15 +43,22 @@
     <div class="exam-body">
         {% include 'partials/exam_parts.html' with part='desmos' %}
         <div class="split" id="split">
-            <section class="pane pane-l" id="paneLeft" aria-label="Passage or question" tabindex="0"><div class="pane-in" id="passageArea"></div></section>
+            <section class="pane pane-l" id="paneLeft" aria-label="Passage or question" tabindex="0"><div class="pane-in">
+                {% include 'partials/exam_parts.html' with part='notes' %}
+                <div id="passageArea"></div>
+            </div></section>
             {% include 'partials/exam_parts.html' with part='divider' %}
             <section class="pane pane-r" id="paneRight" aria-label="Answers" tabindex="0"><div class="pane-in" id="questionArea"></div></section>
         </div>
         {% include 'partials/exam_parts.html' with part='summary' mode='test' %}
-        <aside class="side-sheet" id="notesSheet" aria-label="Notes">
-            <div class="side-sheet-head"><span id="notesTitle">Notes</span><button type="button" class="icon-btn" id="notesClose" aria-label="Close">&times;</button></div>
-            <div class="side-sheet-body" id="notesPanel"></div>
+        {% if test.subject == 'math' %}
+        {% include 'partials/reference.html' %}
+        {% else %}
+        <aside class="side-sheet" id="wordsSheet" aria-label="New words" inert>
+            <div class="side-sheet-head"><span>New words</span><button type="button" class="icon-btn" id="wordsClose" aria-label="Close">&times;</button></div>
+            <div class="side-sheet-body" id="wordsPanel"></div>
         </aside>
+        {% endif %}
     </div>
 
     <div class="dash-rule"></div>

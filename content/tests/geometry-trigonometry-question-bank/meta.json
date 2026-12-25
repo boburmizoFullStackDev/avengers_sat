@@ -1,0 +1,30 @@
+{
+ "slug": "geometry-trigonometry-question-bank",
+ "title": "Geometry and Trigonometry question bank",
+ "subject": "math",
+ "kind": "practice_bank",
+ "description": "Geometry and Trigonometry practice questions by skill, with explanations for every choice.",
+ "order": 93,
+ "modules": [
+  {
+   "order": 1,
+   "name": "Area and volume",
+   "section": "math"
+  },
+  {
+   "order": 2,
+   "name": "Lines, angles, and triangles",
+   "section": "math"
+  },
+  {
+   "order": 3,
+   "name": "Right triangles and trigonometry",
+   "section": "math"
+  },
+  {
+   "order": 4,
+   "name": "Circles",
+   "section": "math"
+  }
+ ]
+}

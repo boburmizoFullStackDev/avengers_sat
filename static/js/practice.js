@@ -1,4 +1,4 @@
-/* Practice and homework sessions: check each answer, try again, or reveal; attempts panel; explanation and notes tabs.
+/* Practice and homework sessions: check each answer, try again, or reveal; attempts panel; explanation and new words.
 
 An unsaved session lives only in this browser (localStorage). "Save to Results" stores it on the server;
 after that every change is synced (debounced 1.2 s, plus keepalive when the page is closed).
@@ -180,7 +180,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       SAT.renderMath($("passageArea"));
       X.bindFigures($("passageArea"), qid);
       shownQid = qid;
-      tab = done(st) ? "explain" : "notes";
+      tab = done(st) ? "explain" : "words";
     }
     let html = X.headHtml({ number: s.i + 1, marked: !!s.marked[qid], canCut,
       extra: `<button type="button" class="qmark qredo${redo ? " on" : ""}" data-redo aria-pressed="${redo}" aria-label="Redo list" title="Redo list">${ICON_REDO} <span>Redo list</span></button>` });
@@ -230,6 +230,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     renderHistory(qid);
     $("desmosToggle").classList.toggle("d-none", !isMath);
     if (!isMath) calc.close();
+    ref.allow(isMath);
     $("saveBtn").classList.toggle("d-none", !!s.saved);
     $("prevBtn").disabled = s.i === 0;
     $("nextBtn").disabled = s.i >= s.ids.length - 1;
@@ -248,32 +249,29 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     render();
   }
 
-  // ---------- tabs under the answers: explanation (after answering) and notes ----------
-  let tab = "notes";
+  // ---------- under the answers: the explanation (after answering) and new words (Reading & Writing) ----------
+  let tab = "words";
   function showTab(name) {
     if (name) tab = name;
-    const ready = done(stateOf(s.ids[s.i]));
-    const now = tab === "explain" && ready ? "explain" : "notes";
+    const qid = s.ids[s.i];
+    const ready = done(stateOf(qid)), words = byId[qid].subject !== "math";
+    const now = ready && (tab === "explain" || !words) ? "explain" : words ? "words" : "";
     $("tabExplain").disabled = !ready;
     $("tabExplain").title = ready ? "" : "Answer the question first";
-    [["tabExplain", "explainPanel", now === "explain"], ["tabNotes", "notesPanel", now === "notes"]].forEach(([t, p, on]) => {
+    $("tabWords").classList.toggle("d-none", !words);
+    [["tabExplain", "explainPanel", now === "explain"], ["tabWords", "wordsPanel", now === "words"]].forEach(([t, p, on]) => {
       $(t).classList.toggle("on", on);
       $(t).setAttribute("aria-selected", on);
       $(p).hidden = !on;
     });
   }
-  function openNotes() {
-    showTab("notes");
-    $("notesPanel").scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }
   const book = X.notebook({
     user: cfg.user, data: cfg.notes, urls: { question: urls.note, words: urls.words },
-    panel: $("notesPanel"), openPanel: openNotes, textOf: (qid) => byId[qid].text,
-    onChange: (any) => ["tabNotes", "notesToggle"].forEach((id) => $(id).classList.toggle("has", any)),
+    wordsPanel: $("wordsPanel"), textOf: (qid) => byId[qid].text,
+    onWords: (n) => $("tabWords").classList.toggle("has", n > 0),
   });
   $("tabExplain").addEventListener("click", () => showTab("explain"));
-  $("tabNotes").addEventListener("click", () => showTab("notes"));
-  $("notesToggle").addEventListener("click", () => { openNotes(); book.focus(); });
+  $("tabWords").addEventListener("click", () => showTab("words"));
 
   function renderFeedback(qid, message) {
     const st = stateOf(qid);
@@ -419,6 +417,8 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   }
   const noteRedo = (qid, on) => { flags[qid] = Object.assign({}, flags[qid], { redo: on }); };
   const calc = SAT.calculator();
+  const ref = X.reference();
+  X.marksHelp();
   X.panes();
   $("attemptsToggle").addEventListener("click", () => $("attemptsPanel").classList.toggle("open"));
   $("attemptsClose").addEventListener("click", () => $("attemptsPanel").classList.remove("open"));

@@ -1,6 +1,6 @@
 /* Pieces shared by the question screens (mock tests, practice, homework): the two panes with a draggable divider,
    figures that can be zoomed, the question header, eliminating choices, Hide/Show for the clock, the pop-up with all
-   questions and the summary, and highlights + notes.
+   questions and the summary, highlights + notes, and the reference sheet of the Math section.
 
    Highlights are stored as character positions in the shown text of a pane; one formula counts as one character.
 */
@@ -312,15 +312,30 @@
   const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7M10.5 10.5v6M13.5 10.5v6"/></svg>';
   const NOTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V5.5A1.5 1.5 0 0 0 18.5 4h-13A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H12M8 9h8M8 13h4M17.5 14.5v6M14.5 17.5h6"/></svg>';
 
-  /* opts: user, urls {question, words}, data {qid: {text, hl, words}}, panel (element), openPanel(), words (bool) */
+  /* opts: user, urls {question, words}, data {qid: {text, hl, words}}, textOf(qid), wordsPanel (element or null), onWords(count)
+     The notes live at the top of the left pane (part='notes' of exam_parts.html) and stay closed until the button is pressed. */
   function notebook(opts) {
     const BACKUP = `zc-notes:${opts.user}`;
     let data = {};
     let unsent = {};
     let qid = null, roots = [], withWords = false, timer = null;
-    const panel = opts.panel;
+    const panel = document.getElementById("notesPanel"), toggle = document.getElementById("notesToggle"), badge = document.getElementById("notesCount");
+    const wordsPanel = opts.wordsPanel;
     const entry = () => (data[qid] = data[qid] || { text: "", hl: [], words: [] });
-    const isEmpty = (d) => !d || (!d.text && !d.hl.length && !d.words.length);
+    function counts() {
+      const d = entry(), n = (d.text.trim() ? 1 : 0) + d.hl.filter((h) => h.n).length;
+      badge.hidden = !n;
+      badge.textContent = n;
+      toggle.setAttribute("aria-label", n ? `Notes (${n})` : "Notes");
+      if (opts.onWords) opts.onWords(d.words.length);
+    }
+    function setOpen(open) {
+      panel.hidden = !open;
+      toggle.classList.toggle("on", open);
+      toggle.setAttribute("aria-expanded", open);
+    }
+    toggle.addEventListener("click", () => { setOpen(panel.hidden); if (!panel.hidden) panel.querySelector("#nbText").focus({ preventScroll: true }); });
+    panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { setOpen(false); toggle.focus({ preventScroll: true }); } });
 
     // --- saving: kept on this device until the server has it ---
     const backup = () => keep.set(BACKUP, Object.keys(unsent).length ? JSON.stringify(unsent) : null);
@@ -337,7 +352,7 @@
       clearTimeout(timer);
       timer = setTimeout(send, 700);
       state("Saving…");
-      if (opts.onChange) opts.onChange(!isEmpty(data[qid]));
+      counts();
     }
     async function send(keepalive) {
       clearTimeout(timer);
@@ -406,17 +421,19 @@
     bar.setAttribute("aria-label", "Highlight");
     bar.innerHTML = COLOURS.map(([c, name]) => `<button type="button" class="hlc hlc-${c}" data-c="${c}" title="${name}" aria-label="${name}">${DROP}</button>`).join("") +
       '<span class="hlu"><button type="button" class="hlline" data-lines aria-haspopup="true" aria-expanded="false" title="Underline" aria-label="Underline"><b>U</b><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg></button>' +
-      `<span class="hlmenu" hidden>${LINES.map(([c, name]) => `<button type="button" data-c="${c}" title="${name}" aria-label="${name}"><b class="ln-${c}">U</b></button>`).join("")}</span></span>` +
-      `<button type="button" class="hlicon" data-del title="Remove highlight" aria-label="Remove highlight">${BIN}</button><i></i>` +
-      `<button type="button" class="hlicon" data-note title="Add a note" aria-label="Add a note">${NOTE}</button>`;
+      `<span class="hlmenu" hidden>${LINES.map(([c, name]) => `<button type="button" data-c="${c}" title="${name}" aria-label="${name}"><b class="ln-${c}">U</b></button>`).join("")}<button type="button" data-noline title="No underline">None</button></span></span>` +
+      `<i></i><button type="button" class="hlicon hl-del" data-del title="Remove highlight" aria-label="Remove highlight">${BIN}</button>` +
+      `<button type="button" class="hlicon hl-add" data-note title="Add a note" aria-label="Add a note">${NOTE}</button>`;
     document.body.appendChild(bar);
     const menu = bar.querySelector(".hlmenu");
     const setMenu = (open) => { menu.hidden = !open; bar.querySelector("[data-lines]").setAttribute("aria-expanded", open); };
     let target = null;   // {p, s, e, h?}: the selection, or the highlight that was clicked
 
-    function hideBar() { bar.classList.remove("open"); setMenu(false); target = null; }
+    const light = (h) => document.querySelectorAll("mark.hl").forEach((m) => m.classList.toggle("on", !!h && entry().hl[+m.dataset.i] === h));   // the one being edited
+    function hideBar() { bar.classList.remove("open"); setMenu(false); if (target && target.h) light(null); target = null; }
     function showBar(rect, t) {
       target = t;
+      light(t.h);
       setMenu(false);
       const c = t.h && t.h.c;
       bar.querySelectorAll("[data-c]").forEach((b) => b.classList.toggle("on", b.dataset.c === c));
@@ -457,11 +474,17 @@
       if (!b || !target) return;
       if (b.dataset.lines !== undefined) return setMenu(menu.hidden);
       if (b.dataset.c) return void apply(b.dataset.c);
+      if (b.dataset.noline !== undefined) {   // an underline with a note becomes a highlight, so the note keeps its text
+        if (!target.h || !LINES.some(([c]) => c === target.h.c)) return setMenu(false);
+        if (target.h.n) return void apply("yellow");
+        clear(target.p, target.s, target.e);
+        return finish();
+      }
       if (b.dataset.del !== undefined) { clear(target.p, target.s, target.e); return finish(); }
       if (b.dataset.note !== undefined) {
         const h = target.h || apply("yellow");
         hideBar();
-        opts.openPanel();
+        setOpen(true);
         drawCards(h);
       }
     });
@@ -507,13 +530,14 @@
       panel.innerHTML = '<div class="nb-cards" data-cards></div>' +
         '<div class="nb-box"><div class="nb-head"><label for="nbText">My notes</label><small data-state></small></div>' +
         `<textarea id="nbText" class="nb-text" rows="4" maxlength="5000" placeholder="Write anything you want to remember about this question.">${esc(d.text)}</textarea></div>` +
-        (withWords ? '<form class="nb-box nb-words"><div class="nb-head"><b>New words</b><small>select a word in the passage to add it</small></div>' +
+        "";
+      if (wordsPanel) wordsPanel.innerHTML = withWords ? '<form class="nb-box nb-words"><div class="nb-head"><b>New words</b><small data-wstate>select a word in the passage to add it</small></div>' +
           '<div class="nb-row"><input name="word" maxlength="100" placeholder="Unfamiliar word" aria-label="Unfamiliar word" autocomplete="off" required>' +
           '<input name="meaning" maxlength="500" placeholder="Meaning / translation" aria-label="Meaning or translation" autocomplete="off">' +
-          '<button class="zb zb-primary zb-sm">Add</button></div><div data-words></div></form>' : "");
+          '<button class="zb zb-primary zb-sm">Add</button></div><div data-words></div></form>' : "";
       const text = panel.querySelector("#nbText");
       text.addEventListener("input", () => { entry().text = text.value; changed(); });
-      if (withWords) { panel.querySelector("form").addEventListener("submit", addWord); drawWords(); }
+      if (withWords) { wordsPanel.querySelector("form").addEventListener("submit", addWord); drawWords(); }
       drawCards();
     }
     // One card for every highlight with a note; `open` is a highlight whose note is about to be written.
@@ -536,12 +560,13 @@
       });
     }
     function fillWord(selected) {
-      const input = panel.querySelector("[name=word]");
+      const input = wordsPanel && wordsPanel.querySelector("[name=word]");
       const word = selected.trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
       if (input && word && word.length <= 60 && word.split(/\s+/).length <= 3) input.value = word;
     }
+    const wordState = (text) => { const el = wordsPanel.querySelector("[data-wstate]"); if (el) el.textContent = text; };
     function drawWords() {
-      const box = panel.querySelector("[data-words]");
+      const box = wordsPanel.querySelector("[data-words]");
       const words = entry().words;
       box.innerHTML = words.length ? words.map((w) => `<div class="nb-word"><b>${esc(w.word)}</b><span>${esc(w.meaning)}</span>` +
         `<button type="button" class="nb-x" data-id="${w.id}" title="Delete" aria-label="Delete ${esc(w.word)}">${BIN}</button></div>`).join("")
@@ -551,8 +576,8 @@
           await SAT.api(`${opts.urls.words}${b.dataset.id}/`, { method: "DELETE" });
           const i = words.findIndex((w) => w.id === +b.dataset.id);
           if (i >= 0) words.splice(i, 1);
-          if (words === entry().words && panel.contains(box)) drawWords();
-        } catch (e) { state("Could not delete. Try again."); }
+          if (words === entry().words && wordsPanel.contains(box)) { drawWords(); counts(); }
+        } catch (e) { wordState("Could not delete. Try again."); }
       }));
     }
     async function addWord(e) {
@@ -566,8 +591,8 @@
         const { note } = await SAT.api(opts.urls.words, { body: { word, meaning: form.meaning.value, context, qid: id } });
         d.words.push({ id: note.id, word: note.word, meaning: note.meaning });
         form.reset();
-        if (qid === id) { drawWords(); state("Saved to My notes"); if (opts.onChange) opts.onChange(true); }
-      } catch (err) { state((err.data && err.data.error) || "Could not save the word."); }
+        if (qid === id) { drawWords(); wordState("Saved to My notes"); counts(); }
+      } catch (err) { wordState((err.data && err.data.error) || "Could not save the word."); }
     }
 
     load(opts.data);
@@ -578,13 +603,13 @@
         const same = id === qid;
         qid = id;
         roots = mathReady() ? [...elements] : [];   // a formula counts as one character, so positions need KaTeX
-        withWords = words;
+        withWords = words && !!wordsPanel;
+        if (!same) setOpen(false);   // every question starts with its notes closed
         hideBar();
         paintAll();
         if (!same || !panel.firstChild) drawPanel();
-        if (opts.onChange) opts.onChange(!isEmpty(data[qid]));
+        counts();
       },
-      focus() { const t = panel.querySelector("#nbText"); if (t) t.focus({ preventScroll: true }); },
     };
   }
 
@@ -600,5 +625,31 @@
     }, 50);
   }
 
-  SAT.exam = { ready, panes, passageHtml, stemHtml, headHtml, choiceRow, bindCuts, toggleCut, clock, notebook, bindFigures, navigator };
+  // ---------- top bar: the reference sheet (Math) and the help text for highlights ----------
+  function reference() {
+    const btn = document.getElementById("refToggle"), win = document.getElementById("refPanel");
+    if (!btn || !win) return { allow() {} };
+    const wide = win.querySelector("[data-wide]");
+    const set = (open) => {
+      win.classList.toggle("open", open);
+      win.inert = !open;
+      btn.classList.toggle("on", open);
+      btn.setAttribute("aria-pressed", open);
+    };
+    btn.addEventListener("mousedown", (e) => e.preventDefault());   // the focus stays in the answer box
+    btn.addEventListener("click", () => set(!win.classList.contains("open")));
+    wide.addEventListener("click", () => wide.setAttribute("aria-pressed", win.classList.toggle("wide")));
+    win.querySelector("[data-close]").addEventListener("click", () => { set(false); btn.focus(); });
+    win.addEventListener("keydown", (e) => { if (e.key === "Escape") { set(false); btn.focus(); } });
+    return { allow(isMath) { btn.classList.toggle("d-none", !isMath); if (!isMath) set(false); } };
+  }
+  function marksHelp() {
+    const btn = document.getElementById("marksToggle"), pop = document.getElementById("marksPop");
+    const set = (open) => { pop.hidden = !open; btn.classList.toggle("on", open); btn.setAttribute("aria-expanded", open); };
+    btn.addEventListener("click", () => set(pop.hidden));
+    document.addEventListener("pointerdown", (e) => { if (!pop.hidden && !btn.contains(e.target) && !pop.contains(e.target)) set(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+  }
+
+  SAT.exam = { reference, marksHelp, ready, panes, passageHtml, stemHtml, headHtml, choiceRow, bindCuts, toggleCut, clock, notebook, bindFigures, navigator };
 })();

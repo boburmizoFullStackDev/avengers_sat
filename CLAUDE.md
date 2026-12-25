@@ -38,8 +38,9 @@ python manage.py send_digest --dry-run       # print today's Telegram report
 - Front end: the zehncore design system in `static/css/app.css` (tokens from the logo: blue `#2B5BFF`, navy `#0F1D3A`,
   yellow dot `#FFC247`; no purple, no pure black, never yellow text on white). Bootstrap 5 is kept only for modals and
   staff tables; KaTeX from CDN. There is no landing page: `/` is the logged-in dashboard. Exam screens stay neutral (Bluebook style);
-  `static/js/exam.js` (shared question screen: two panes, figure zoom, question pop-up and summary, highlights and notes, eliminating, clock toggle), `static/js/test.js` (test screen, autosave), `static/js/practice.js`
+  `static/js/exam.js` (shared question screen: two panes, figure zoom, question pop-up and summary, highlights and notes, eliminating, clock toggle, notes button top left, Math reference sheet), `static/js/test.js` (test screen, autosave), `static/js/practice.js`
   (practice sessions), `static/js/common.js` (`SAT.api()` CSRF-aware fetch, `SAT.renderMath()`, `SAT.calculator()`).
+- `resources/` (in `.gitignore`) holds the source PDFs and exports of the question banks; put new ones there. The code never reads it.
 - Content (questions, keys, figures) lives in `content/tests/<folder>/{meta,questions,key}.json` and is imported
   with `import_content`; nobody types questions into the admin.
 

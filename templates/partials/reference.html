@@ -1,0 +1,65 @@
+{# The reference sheet of the Math section: shapes, special right triangles, volumes. Formulas are KaTeX (rendered by common.js). #}
+<aside class="ref-win" id="refPanel" role="dialog" aria-label="Reference sheet" inert>
+    <div class="ref-bar">
+        <span>Reference</span>
+        <button type="button" data-wide aria-pressed="false" aria-label="Make the reference sheet larger or smaller" title="Larger / smaller"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6"/></svg></button>
+        <button type="button" data-close aria-label="Close the reference sheet" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="ref-body" tabindex="0">
+        <div class="ref-grid">
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Circle with radius r"><circle cx="80" cy="55" r="46"/><path d="M80 55h46"/><circle class="dot" cx="80" cy="55" r="2.6"/><text x="103" y="48">r</text></svg>
+                <figcaption>$A = \pi r^2$<br>$C = 2\pi r$</figcaption>
+            </figure>
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Rectangle with length l and width w"><path d="M18 30h108v58H18z"/><text x="72" y="21">ℓ</text><text x="140" y="64">w</text></svg>
+                <figcaption>$A = \ell w$</figcaption>
+            </figure>
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Triangle with base b and height h"><path d="M20 88 64 16l76 72z"/><path class="dash" d="M64 16v72"/><path class="thin" d="M64 79h9v9"/><text x="75" y="62">h</text><text x="80" y="105">b</text></svg>
+                <figcaption>$A = \dfrac{1}{2}bh$</figcaption>
+            </figure>
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Right triangle with legs a and b and hypotenuse c"><path d="M30 14v74h104z"/><path class="thin" d="M30 78h10v10"/><text x="18" y="56">b</text><text x="80" y="105">a</text><text x="90" y="44">c</text></svg>
+                <figcaption>$c^2 = a^2 + b^2$</figcaption>
+            </figure>
+        </div>
+        <h3>Special Right Triangles</h3>
+        <div class="ref-grid">
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="30-60-90 triangle: the legs are x and x times the square root of 3, the hypotenuse is 2x"><path d="M20 88h116V21z"/><path class="thin" d="M126 88V78h10"/><text x="68" y="46" class="mix">2<tspan>x</tspan></text><text x="147" y="60">x</text><text x="78" y="105" class="mix"><tspan>x</tspan>√3</text><text x="55" y="84" class="deg">30°</text><text x="124" y="45" class="deg">60°</text></svg>
+            </figure>
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="45-45-90 triangle: both legs are s, the hypotenuse is s times the square root of 2"><path d="M38 14v74h74z"/><path class="thin" d="M38 78h10v10"/><text x="26" y="56">s</text><text x="74" y="105">s</text><text x="92" y="46" class="mix"><tspan>s</tspan>√2</text><text x="50" y="47" class="deg">45°</text><text x="87" y="84" class="deg">45°</text></svg>
+            </figure>
+        </div>
+        <h3>Volume</h3>
+        <div class="ref-grid">
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Box with length l, width w and height h"><path d="M20 42h88v46H20zM20 42l24-22h88l-24 22M132 20v46l-24 22"/><text x="64" y="104">ℓ</text><text x="127" y="86">w</text><text x="143" y="48">h</text></svg>
+                <figcaption>$V = \ell wh$</figcaption>
+            </figure>
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Cylinder with radius r and height h"><ellipse cx="80" cy="24" rx="40" ry="13"/><path d="M40 24v62M120 24v62M40 86a40 13 0 0 0 80 0"/><path class="dash" d="M40 86a40 13 0 0 1 80 0"/><path d="M80 24h40"/><circle class="dot" cx="80" cy="24" r="2.4"/><text x="98" y="20">r</text><text x="131" y="60">h</text></svg>
+                <figcaption>$V = \pi r^2 h$</figcaption>
+            </figure>
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Sphere with radius r"><circle cx="80" cy="55" r="46"/><path d="M34 55a46 14 0 0 0 92 0"/><path class="dash" d="M34 55a46 14 0 0 1 92 0"/><path d="M80 55h46"/><circle class="dot" cx="80" cy="55" r="2.4"/><text x="102" y="50">r</text></svg>
+                <figcaption>$V = \dfrac{4}{3}\pi r^3$</figcaption>
+            </figure>
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Cone with radius r and height h"><path d="M36 84 80 10l44 74M36 84a44 13 0 0 0 88 0"/><path class="dash" d="M36 84a44 13 0 0 1 88 0M80 10v74"/><path d="M80 84h44"/><circle class="dot" cx="80" cy="84" r="2.4"/><text x="71" y="58">h</text><text x="101" y="80">r</text></svg>
+                <figcaption>$V = \dfrac{1}{3}\pi r^2 h$</figcaption>
+            </figure>
+            <figure>
+                <svg viewBox="0 0 160 110" role="img" aria-label="Pyramid with a rectangular base, length l, width w and height h"><path d="M14 90h88l40-28M78 10 14 90M78 10l24 80M78 10l64 52"/><path class="dash" d="M14 90l40-28h88M54 62 78 10M78 10v66"/><text x="70" y="58">h</text><text x="58" y="106">ℓ</text><text x="131" y="86">w</text></svg>
+                <figcaption>$V = \dfrac{1}{3}\ell wh$</figcaption>
+            </figure>
+        </div>
+        <div class="ref-facts">
+            <p>The number of degrees of arc in a circle is 360.</p>
+            <p>The number of radians of arc in a circle is $2\pi$.</p>
+            <p>The sum of the measures in degrees of the angles of a triangle is 180.</p>
+        </div>
+    </div>
+</aside>

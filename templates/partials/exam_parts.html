@@ -1,5 +1,22 @@
-{# Pieces shared by the mock test and practice screens. part='desmos' | 'divider' | 'navpop' | 'summary' #}
-{% if part == 'desmos' %}
+{# Pieces shared by the mock test and practice screens. part='mathtools' | 'marks' | 'notes' | 'desmos' | 'divider' | 'navpop' | 'summary' #}
+{% if part == 'mathtools' %}
+<button class="tool" id="desmosToggle" type="button" aria-pressed="false">{% include 'partials/icon.html' with name='calc' %}Calculator</button>
+<button class="tool" id="refToggle" type="button" aria-pressed="false" aria-controls="refPanel">{% include 'partials/icon.html' with name='formula' %}Reference</button>
+{% elif part == 'marks' %}
+<div class="tool-wrap">
+    <button class="tool" id="marksToggle" type="button" aria-expanded="false" aria-controls="marksPop">{% include 'partials/icon.html' with name='marks' %}<span>Highlights<span class="wide-only"> &amp; Notes</span></span></button>
+    <div class="tool-pop" id="marksPop" role="dialog" aria-label="Highlights and notes" hidden>
+        <b>Highlights &amp; Notes</b>
+        <p>Select any text in the passage or question to highlight it. Select a highlight to change its colour, underline it, delete it or add a note.</p>
+        <p>The <strong>Notes</strong> button at the top left opens your notes on the question.</p>
+    </div>
+</div>
+{% elif part == 'notes' %}
+<div class="notes-dock" id="notesDock">
+    <button class="notes-btn" id="notesToggle" type="button" aria-expanded="false" aria-controls="notesPanel">{% include 'partials/icon.html' with name='note' %}Notes<b id="notesCount" hidden></b></button>
+    <div class="notes-panel" id="notesPanel" role="region" aria-label="Notes on this question" hidden></div>
+</div>
+{% elif part == 'desmos' %}
 <div class="calc-layer">
     <div class="calc-win" id="desmosPanel" role="dialog" aria-label="Graphing calculator">
         <div class="calc-bar" tabindex="0" role="group" aria-label="Move the calculator with the arrow keys, resize it with Shift and the arrow keys">

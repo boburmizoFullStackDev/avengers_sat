@@ -232,6 +232,27 @@ class FigureTests(SimpleTestCase):
         self.assertIn('dasharray', str(render_figure(shape)))
         self.assertTrue(validate_figure({**shape, 'ellipses': [{'center': 'O', 'rx': 0, 'ry': 1}]}))
 
+    def test_geometry_shading_dimensions_and_dots(self):
+        spec = {'type': 'geometry', 'points': {'A': [0, 0], 'B': [6, 0], 'C': [3, 4], 'O': [3, 1]}, 'hide_points': True,
+                'segments': [['A', 'B']], 'shaded': [['A', 'B', 'C']], 'dots': ['O'], 'dims': [{'from': [0, -1], 'to': [6, -1]}],
+                'ellipses': [{'center': 'O', 'rx': 2, 'ry': 1, 'half': 'front'}], 'labels': [{'at': 'C', 'text': 'x°'}, {'at': 'A', 'text': '5 cm'}]}
+        self.assertEqual(validate_figure(spec), [])
+        html = str(render_figure(spec))
+        self.assertIn('#BFC0C2', html)
+        self.assertEqual(html.count('<circle'), 1)       # the dot
+        self.assertEqual(html.count(' A'), 1)            # half an ellipse is one arc
+        self.assertRegex(html, r"font-style='italic'[^>]*>x°")
+        self.assertNotRegex(html, r"font-style='italic'[^>]*>5 cm")
+        for bad in ({'shaded': [['A', 'Z', 'B']]}, {'dots': ['Z']}, {'dims': [{'from': 'A'}]}, {'ellipses': [{'center': 'O', 'rx': 2, 'ry': 1, 'half': 'top'}]}):
+            self.assertTrue(validate_figure({**spec, **bad}), bad)
+
+    def test_graph_circle_and_note(self):
+        spec = {'type': 'graph', 'x': [-6, 6], 'y': [-6, 6], 'plots': [{'circle': [1, 2, 3]}, {'note': '(2, k)', 'at': [2, 5]}]}
+        self.assertEqual(validate_figure(spec), [])
+        self.assertIn('(2, k)', str(render_figure(spec)))
+        for bad in ({'circle': [1, 2]}, {'circle': [1, 2, 0]}, {'note': 'k'}):
+            self.assertTrue(validate_figure({**spec, 'plots': [bad]}), bad)
+
 
 class RichTextTests(SimpleTestCase):
     def test_only_the_three_tags_survive(self):

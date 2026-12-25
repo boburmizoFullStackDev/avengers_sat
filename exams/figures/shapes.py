@@ -14,7 +14,11 @@ geometry    {"points": {"A": [0, 0], "B": [4, 0], "C": [0, 3]},
              "segments": [["A", "C"], {"from": "B", "to": "D", "dashed": true}],
              "sides": [{"from": "A", "to": "B", "label": "4"}],
              "circles": [{"center": "O", "r": 3} | {"center": "O", "through": "A"}],
-             "ellipses": [{"center": "O", "rx": 3, "ry": 1, "back_dashed": true}],    upper half dashed
+             "ellipses": [{"center": "O", "rx": 3, "ry": 1, "back_dashed": true}],    upper half dashed;
+                                                                  "half": "front" | "back" draws one half only
+             "shaded": [["A", "B", "C"]],                                              grey areas
+             "dims": [{"from": [0, -1], "to": [5, -1]}],                               measuring lines with arrow heads
+             "dots": ["O"],                                       these points only (with "hide_points")
              "arcs": [{"center": "O", "r": 2, "from": 0, "to": 90, "label": "..."}],   degrees, counter-clockwise
              "angles": [{"at": "C", "from": "A", "to": "B", "right": true, "label": "x°"}],
              "ticks": [{"from": "A", "to": "B", "count": 1}],                         equal-length marks
@@ -22,10 +26,13 @@ geometry    {"points": {"A": [0, 0], "B": [4, 0], "C": [0, 3]},
              "hide_points": false, "not_to_scale": true}
 """
 import math
+import re
 
 from exams.richtext import rich
 
 from . import svg
+
+VARIABLE = re.compile(r'[A-Za-zℓ]°?')                   # labels written in italics
 
 
 # ---------- table ----------
@@ -170,6 +177,14 @@ def validate_geometry(spec):
         need(e.get('center'), 'ellipse center')
         if not all(_is_num(e.get(k)) and e[k] > 0 for k in ('rx', 'ry')):
             errors.append('ellipse needs positive "rx" and "ry".')
+        if e.get('half') not in (None, 'front', 'back'):
+            errors.append('ellipse "half" must be "front" or "back".')
+    for poly in spec.get('shaded', []) + [spec.get('dots', [])]:
+        for ref in poly:
+            need(ref, 'shaded/dots')
+    for d in spec.get('dims', []):
+        need(d.get('from'), 'dims')
+        need(d.get('to'), 'dims')
     for i, a in enumerate(spec.get('angles', [])):
         for k in ('at', 'from', 'to'):
             need(a.get(k), f'angles[{i}].{k}')
@@ -203,6 +218,8 @@ def render_geometry(spec, uid):
     cx_all = sum(p[0] for p in pts.values()) / len(pts)
     cy_all = sum(p[1] for p in pts.values()) / len(pts)
     out = []
+    for poly in spec.get('shaded', []):
+        out.append(svg.path('M' + ' L'.join('{},{}'.format(*map(svg.num, P(r))) for r in poly) + ' Z', color='none', width=0, fill='#BFC0C2'))
     for poly in spec.get('polygons', []):
         d = 'M' + ' L'.join('{},{}'.format(*map(svg.num, P(r))) for r in poly) + ' Z'
         out.append(svg.path(d, color=svg.INK, width=1.8, fill='none'))
@@ -216,7 +233,7 @@ def render_geometry(spec, uid):
         x, y = P(e['center'])
         rx, ry = svg.num(e['rx'] * scale), svg.num(e['ry'] * scale)
         a, b, y = svg.num(x - e['rx'] * scale), svg.num(x + e['rx'] * scale), svg.num(y)
-        for sweep in (1, 0):  # the upper half, then the lower half
+        for sweep in {'front': (0,), 'back': (1,)}.get(e.get('half'), (1, 0)):  # the upper half, then the lower half
             out.append(svg.path(f'M{a},{y} A{rx},{ry} 0 0 {sweep} {b},{y}', color=svg.INK, width=1.8,
                                 dashed=bool(sweep and e.get('back_dashed'))))
     for a in spec.get('arcs', []):
@@ -232,6 +249,8 @@ def render_geometry(spec, uid):
             tm = (t0 + t1) / 2
             lx, ly = plane.pt(cx + r * 1.18 * math.cos(tm), cy + r * 1.18 * math.sin(tm))
             out.append(svg.text(lx, ly, a['label'], size=13))
+    for d in spec.get('dims', []):
+        out.extend(_dimension(P(d['from']), P(d['to'])))
     for t in spec.get('ticks', []):
         (ax, ay), (bx, by) = P(t['from']), P(t['to'])
         mx, my = (ax + bx) / 2, (ay + by) / 2
@@ -266,9 +285,12 @@ def render_geometry(spec, uid):
             dx, dy = px_ - ccx, py_ - ccy
             L = math.hypot(dx, dy) or 1
             out.append(svg.text(px_ + dx / L * 13, py_ + dy / L * 13, name, size=14, italic=True))
+    for ref in spec.get('dots', []):
+        out.append(svg.dot(*P(ref), r=3.4))
     for lab in spec.get('labels', []):
         x, y = P(lab['at'])
-        out.append(svg.text(x + lab.get('dx', 0), y + lab.get('dy', 0), lab['text'], size=13))
+        out.append(svg.text(x + lab.get('dx', 0), y + lab.get('dy', 0), lab['text'], size=lab.get('size', 13),
+                            italic=bool(VARIABLE.fullmatch(str(lab['text'])))))
     if spec.get('not_to_scale'):
         out.append(f"<text x='{svg.num(w / 2)}' y='{svg.num(h + 14)}' text-anchor='middle' font-size='11' "
                    f"font-style='italic' fill='{svg.AXIS}'>Note: Figure not drawn to scale.</text>")
@@ -276,6 +298,18 @@ def render_geometry(spec, uid):
     open_tag = svg.svg_open(w + 2 * pad, h + 2 * pad + extra_h, 'Geometry figure').replace(
         "viewBox='0 0", f"viewBox='{-pad} {-pad}", 1)
     return open_tag + ''.join(out) + '</svg>'
+
+
+def _dimension(a, b):
+    """A measuring line: arrow heads at both ends and a short bar across each end."""
+    L = math.hypot(b[0] - a[0], b[1] - a[1]) or 1
+    ux, uy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
+    out = [svg.line(*a, *b, svg.INK, 1)]
+    for (x, y), k in ((a, 1), (b, -1)):
+        tip = [(x, y), (x + k * ux * 8 - uy * 3, y + k * uy * 8 + ux * 3), (x + k * ux * 8 + uy * 3, y + k * uy * 8 - ux * 3)]
+        out.append(svg.path('M' + ' L'.join(f'{svg.num(p)},{svg.num(q)}' for p, q in tip) + ' Z', color='none', width=0, fill=svg.INK))
+        out.append(svg.line(x - uy * 6, y + ux * 6, x + uy * 6, y - ux * 6, svg.INK, 1))
+    return out
 
 
 def _angle_mark(at, a, b, spec):

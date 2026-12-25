@@ -13,7 +13,8 @@ venv/
 __pycache__/
 *.py[cod]
 
-# Content sources and data dumps
+# Content sources (PDFs, spreadsheets) and data dumps
+/resources/
 *.pdf
 *.dump
 *.sql

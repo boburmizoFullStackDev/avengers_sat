@@ -55,6 +55,7 @@ dashboard/            staff/admin pages (no models); services.py (filters, stati
 templates/            every template (base.html + one folder per app)
 static/               css/app.css, js/common.js, js/exam.js (shared by the question screens), js/test.js, js/practice.js, js/regions.js, img/
 content/tests/        one folder per test: meta.json, questions.json, key.json
+resources/            source PDFs and exports the banks were made from; on your computer only (in .gitignore), not used by the code
 deploy/               deploy.sh, gunicorn.service, nginx.conf, crontab.txt, SERVER_SETUP.md
 .github/workflows/    ci.yml (tests), deploy.yml (deploy after CI on main)
 ```
@@ -228,14 +229,19 @@ solved in Practice, not on the test screen.
   1024 px opening it slides the question right by `--calc-push`; dragging the window never moves the question, resizing moves it
   once on release, and with under 420 px left for the question it floats over instead. The iframe is made on the first opening and
   then only hidden, so graphs survive closing it and changing the question. Position and size: `zc-calc-box`.
+- **Reference** (`SAT.exam.reference()`, Math only): the sheet with area, volume and special right triangle formulas
+  ([templates/partials/reference.html](../templates/partials/reference.html)). It opens over the answers on the right, so the question stays
+  in view, and can be widened; it works beside the calculator. Hidden for Reading & Writing.
 - **Figure size** (`bindFigures`): every SVG figure has zoom out / in (50-400 %), Reset and full screen. The size is kept per question
   until the page closes. Full screen covers the question only, so the calculator stays usable. Tables have no zoom bar.
 - **All questions** (`SAT.exam.navigator`): the "Question 4 of 22" pop-up. Practice has two tabs, View by Status and View by Difficulty
   (`difficulty` comes from `practice.services.bundle()`; mocks don't send it). "Go to summary" opens the overview.
-- **Highlights**: selecting text opens a toolbar (yellow, blue, pink, three underlines, remove, add a note). A highlight is a
+- **Highlights**: selecting text opens a toolbar (yellow, blue, pink, three underlines or None, remove, add a note); the highlight being edited is shown stronger. "Highlights & Notes" in the top bar explains it. A highlight is a
   range of character positions in its pane, where one formula counts as one character, so they are
   switched on when KaTeX has loaded; the question itself is drawn at once and redrawn then (`SAT.exam.ready`). The quote is stored too: if the text changed, the quote is looked up again.
-- **Notes**: a free note, notes on highlights, and new words (Reading & Writing). Saved 0.7 s after typing with
+- **Notes**: the button at the top left of the question, with the number of notes on it. The panel (a free note and the notes on
+  highlights) opens under the button, on the left; every question starts with it closed.
+  **New words** (Reading & Writing) are apart: a tab under the answers in practice, a side sheet in mocks. Notes are saved 0.7 s after typing with
   `POST /api/question-notes/`; until the server has them they stay in `localStorage` (`zc-notes:<user>`). They belong to the
   question, not the session, so they are there the next time, in the test review and on My notes.
 - **Eliminating**: the ABC button shows a struck letter beside each choice. Choosing an eliminated choice brings it back.
@@ -451,6 +457,8 @@ of 22 December 2026, one module per skill. qids are the export's ids in lower ca
 `content/tests/algebra-question-bank/` is the Math > Algebra bank: 679 questions with explanations from the College Board question
 bank PDF, one module per skill. qids are `sat-math-<College Board id>`; formulas are KaTeX and graphs are figure specs.
 `content/tests/advanced-math-question-bank/` is the Math > Advanced Math bank, made the same way: 585 questions in three skills.
+`content/tests/geometry-trigonometry-question-bank/` is the Math > Geometry and Trigonometry bank: 367 questions in four skills, 128 of them
+with a drawn figure.
 
 ---
 
@@ -482,6 +490,8 @@ plot area only; titles and names wrap by themselves (`\n` forces a break) and th
     {"points": [[1, 0], [3, 0]], "label": true},     label true = "(1, 0)"; or ["A", "B"]; "open": true for open dots
     {"segment": [[0, 0], [2, 3]], "dashed": true},
     {"vline": 3, "shade": "left"},  {"hline": 2},
+    {"circle": [2, -1, 3]},                center x, center y, radius
+    {"note": "(2, k)", "at": [2.3, 8]},    a text at a place
     {"region": [[0, 0], [4, 2], [4, 0]]}   shaded polygon, e.g. the solutions of a system of inequalities
   ]
 }
@@ -506,7 +516,7 @@ is checked against it unless it says `"free": true`.
 | `dotplot` | `values: [...]` or `counts: {"3": 2}`, `x`, `step`, `xlabel`, `title` |
 | `table` | `headers: [...]`, `rows: [[...], ...]`, `groups: [[text, columns], ...]` (a row above the headers), `caption`, `row_headers`, `notes: [...]` (cells may contain KaTeX) |
 | `numberline` | `x: [min, max]`, `step`, `labels`, `points: [{x, open, label}]`, `rays: [{from, dir: "left"/"right", open}]`, `segments: [{from, to, open: [bool, bool]}]` |
-| `geometry` | `points: {"A": [x, y]}` (names starting with `_` are not labelled), `polygons: [["A","B","C"]]`, `segments: [["A","B"] or {from, to, dashed}]`, `sides: [{from, to, label, draw, dashed}]`, `circles: [{center, r} or {center, through}]`, `ellipses: [{center, rx, ry, back_dashed}]`, `arcs: [{center, r, from, to, label}]` (degrees, counter-clockwise), `angles: [{at, from, to, right, label}]`, `ticks: [{from, to, count}]`, `labels: [{at, text, dx, dy}]`, `hide_points`, `not_to_scale` |
+| `geometry` | `points: {"A": [x, y]}` (names starting with `_` are not labelled), `polygons: [["A","B","C"]]`, `segments: [["A","B"] or {from, to, dashed}]`, `sides: [{from, to, label, draw, dashed}]`, `circles: [{center, r} or {center, through}]`, `ellipses: [{center, rx, ry, back_dashed, half: "front"/"back"}]`, `shaded: [["A","B","C"]]` (grey areas), `dims: [{from, to}]` (measuring lines with arrow heads), `dots: ["O"]` (these points only, with `hide_points`), `arcs: [{center, r, from, to, label}]` (degrees, counter-clockwise), `angles: [{at, from, to, right, label}]`, `ticks: [{from, to, count}]`, `labels: [{at, text, dx, dy, size}]`, `hide_points`, `not_to_scale` |
 | `group` | `figures: [spec, spec, ...]`: two or more figures of any other type, side by side |
 
 ---
