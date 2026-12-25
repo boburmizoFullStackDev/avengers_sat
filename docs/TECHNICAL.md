@@ -239,8 +239,8 @@ solved in Practice, not on the test screen.
 - **Highlights**: selecting text opens a toolbar (yellow, blue, pink, three underlines or None, remove, add a note); the highlight being edited is shown stronger. "Highlights & Notes" in the top bar explains it. A highlight is a
   range of character positions in its pane, where one formula counts as one character, so they are
   switched on when KaTeX has loaded; the question itself is drawn at once and redrawn then (`SAT.exam.ready`). The quote is stored too: if the text changed, the quote is looked up again.
-- **Notes**: the button at the top left of the question, with the number of notes on it. The panel (a free note and the notes on
-  highlights) opens under the button, on the left; every question starts with it closed.
+- **Notes**: the button under the question (left pane), with the number of notes on it. The panel (a free note and the notes on
+  highlights) opens under the button; every question starts with it closed. "Save note" saves at once.
   **New words** (Reading & Writing) are apart: a tab under the answers in practice, a side sheet in mocks. Notes are saved 0.7 s after typing with
   `POST /api/question-notes/`; until the server has them they stay in `localStorage` (`zc-notes:<user>`). They belong to the
   question, not the session, so they are there the next time, in the test review and on My notes.

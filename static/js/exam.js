@@ -313,7 +313,7 @@
   const NOTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V5.5A1.5 1.5 0 0 0 18.5 4h-13A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H12M8 9h8M8 13h4M17.5 14.5v6M14.5 17.5h6"/></svg>';
 
   /* opts: user, urls {question, words}, data {qid: {text, hl, words}}, textOf(qid), wordsPanel (element or null), onWords(count)
-     The notes live at the top of the left pane (part='notes' of exam_parts.html) and stay closed until the button is pressed. */
+     The notes live under the question in the left pane (part='notes' of exam_parts.html) and stay closed until the button is pressed. */
   function notebook(opts) {
     const BACKUP = `zc-notes:${opts.user}`;
     let data = {};
@@ -334,7 +334,8 @@
       toggle.classList.toggle("on", open);
       toggle.setAttribute("aria-expanded", open);
     }
-    toggle.addEventListener("click", () => { setOpen(panel.hidden); if (!panel.hidden) panel.querySelector("#nbText").focus({ preventScroll: true }); });
+    const reveal = () => panel.scrollIntoView({ block: "nearest" });
+    toggle.addEventListener("click", () => { setOpen(panel.hidden); if (!panel.hidden) { panel.querySelector("#nbText").focus({ preventScroll: true }); reveal(); } });
     panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { setOpen(false); toggle.focus({ preventScroll: true }); } });
 
     // --- saving: kept on this device until the server has it ---
@@ -361,7 +362,7 @@
         try {
           await SAT.api(opts.urls.question, { body: { qid: id, text: d.text, hl: d.hl }, keepalive: keepalive === true });
           if (unsent[id] === d) delete unsent[id];
-          state("Saved");
+          if (id === qid) state(badge.hidden ? "Saved" : "Saved to My notes");
         } catch (e) {
           if (e && e.status === 400) { if (unsent[id] === d) delete unsent[id]; state("This note could not be saved"); continue; }
           state("Saved on this device, will retry");
@@ -486,6 +487,7 @@
         hideBar();
         setOpen(true);
         drawCards(h);
+        reveal();
       }
     });
 
@@ -528,15 +530,20 @@
     function drawPanel() {
       const d = entry();
       panel.innerHTML = '<div class="nb-cards" data-cards></div>' +
-        '<div class="nb-box"><div class="nb-head"><label for="nbText">My notes</label><small data-state></small></div>' +
+        '<div class="nb-box"><div class="nb-head"><label for="nbText">My notes</label></div>' +
         `<textarea id="nbText" class="nb-text" rows="4" maxlength="5000" placeholder="Write anything you want to remember about this question.">${esc(d.text)}</textarea></div>` +
-        "";
+        '<div class="nb-save"><button type="button" class="zb zb-primary zb-sm" data-save>Save note</button><small data-state role="status"></small></div>';
       if (wordsPanel) wordsPanel.innerHTML = withWords ? '<form class="nb-box nb-words"><div class="nb-head"><b>New words</b><small data-wstate>select a word in the passage to add it</small></div>' +
           '<div class="nb-row"><input name="word" maxlength="100" placeholder="Unfamiliar word" aria-label="Unfamiliar word" autocomplete="off" required>' +
           '<input name="meaning" maxlength="500" placeholder="Meaning / translation" aria-label="Meaning or translation" autocomplete="off">' +
           '<button class="zb zb-primary zb-sm">Add</button></div><div data-words></div></form>' : "";
       const text = panel.querySelector("#nbText");
       text.addEventListener("input", () => { entry().text = text.value; changed(); });
+      // Typing is saved by itself too; the button saves at once and says where the note went.
+      panel.querySelector("[data-save]").addEventListener("click", () => {
+        if (unsent[qid]) { state("Saving…"); send(); }
+        else state(badge.hidden ? "Write a note first" : "Saved to My notes");
+      });
       if (withWords) { wordsPanel.querySelector("form").addEventListener("submit", addWord); drawWords(); }
       drawCards();
     }

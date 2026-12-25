@@ -740,16 +740,17 @@ mark.hl { padding: 0; color: inherit; background: none; cursor: pointer; border-
 .hlbar .hl-add:hover:not(:disabled) { background: #FFD27A; }
 .hlmenu [data-noline] { width: auto; padding: 0 10px; font: 600 13px var(--sans); }
 
-/* notes: a button at the top left of the question; the panel opens under it and stays in view while the pane scrolls */
-.pane-l { padding-top: 0; }
-.notes-dock { position: sticky; top: 0; z-index: 6; background: #fff; padding: 14px 0 12px; margin-bottom: 6px; }
+/* notes: a button under the question on the left; the panel opens under it */
+.notes-dock { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line-soft); }
+.nb-save { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.nb-save small { color: var(--muted); font-size: 13px; }
 .notes-btn { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #B9C2D4; background: #fff; border-radius: 9px; padding: 7px 14px; font: 600 14px var(--sans); color: var(--navy); cursor: pointer; }
 .notes-btn svg { width: 18px; height: 18px; }
 .notes-btn:hover { background: #F1F4FA; }
 .notes-btn.on { background: var(--brand-soft); border-color: var(--brand); }
 .notes-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .notes-btn b { min-width: 20px; height: 20px; border-radius: 999px; background: var(--navy); color: #fff; font-size: 12px; line-height: 20px; text-align: center; padding: 0 6px; font-variant-numeric: tabular-nums; }
-.notes-panel { margin-top: 10px; max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 0; background: #fff; box-shadow: 0 12px 28px rgba(15, 29, 58, .12); }
+.notes-panel { margin-top: 10px; scroll-margin: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 0; background: #fff; }
 
 /* text under a tool of the top bar */
 .tool-wrap { position: relative; }
@@ -865,12 +866,10 @@ mark.hl { padding: 0; color: inherit; background: none; cursor: pointer; border-
   .pane-bar { display: none; }
   .pane { overflow: visible; padding: 16px 14px 0; }
   .pane-r { padding-bottom: 32px; }
-  .pane-l { padding-top: 0; }
   .wide-only { display: none; }
   .exam-top { position: relative; }
   .tool-wrap { position: static; }
   .tool-pop { left: 12px; right: 12px; width: auto; }
-  .notes-dock { padding-top: 10px; }
   .choice-row { gap: 4px; }
   .qmark { font-size: 13px; }
   .qredo span { display: none; }
