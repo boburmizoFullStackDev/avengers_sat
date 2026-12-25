@@ -7,7 +7,7 @@
 Rules:
 - The import is idempotent: running it twice changes nothing the second time.
 - A slug is permanent. A folder that was imported under another slug is refused.
-- A question that has submissions or practice attempts is never deleted. When it is removed from the
+- A question that has submissions, practice attempts or notes is never deleted. When it is removed from the
   files it is detached from its module (module = NULL), so it no longer appears in the test.
 """
 import json
@@ -292,7 +292,7 @@ def validate_all(root=None):
 # ---------- import ----------
 
 def _question_used(question):
-    """True when a question must be kept: it has submissions or practice attempts."""
+    """True when a question must be kept: it has submissions, practice attempts or student notes."""
     try:
         Submission = apps.get_model('attempts', 'Submission')
         if Submission.objects.filter(test_id=question.test_id).exists():
@@ -301,7 +301,9 @@ def _question_used(question):
         pass
     try:
         PracticeAttempt = apps.get_model('practice', 'PracticeAttempt')
-        if PracticeAttempt.objects.filter(question=question).exists():
+        QuestionNote = apps.get_model('practice', 'QuestionNote')
+        if (PracticeAttempt.objects.filter(question=question).exists()
+                or QuestionNote.objects.filter(question=question).exists()):
             return True
     except LookupError:
         pass

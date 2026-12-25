@@ -26,7 +26,10 @@ def num(v):
 
 
 def tick_label(v):
-    text = str(int(round(v))) if abs(v - round(v)) < 1e-9 else f'{v:.3g}'
+    if abs(v - round(v)) < 1e-9:
+        text = f'{round(v):,}' if abs(v) >= 10000 else str(round(v))  # 1,000 to 9,999 may be years: no comma
+    else:
+        text = f'{v:.3g}'
     return text.replace('-', '\u2212')
 
 

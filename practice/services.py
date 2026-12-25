@@ -9,13 +9,15 @@ from dataclasses import dataclass, field
 
 from django.db import transaction
 from django.db.models import Count, Q
+from django.urls import reverse
 from django.utils import timezone
 
-from attempts.services import public_question
+from attempts.services import clean_letters, public_question
 from exams.grading import clean_answer, is_correct, key_dict, key_text
 from exams.models import DIFFICULTY_CHOICES, TOPIC_SEP, Question, Test
 
-from .models import HISTORY_LIMIT, NOTE_LIMIT, SESSION_LIMIT, PracticeAttempt, PracticeFlag, PracticeSession, VocabNote
+from .models import (HISTORY_LIMIT, NOTE_LIMIT, SESSION_LIMIT, PracticeAttempt, PracticeFlag, PracticeSession, QuestionNote,
+                     VocabNote)
 
 PRACTICE_KINDS = ('practice_bank', 'homework')
 SESSION_QUESTIONS = 200    # most questions in one session
@@ -157,7 +159,7 @@ def pick_questions(user, subject, filters=None, count=10, seed=None):
 def bundle(qids):
     """Public questions for a session, in the given order (unknown or non-practice ids are dropped)."""
     found = {q.qid: q for q in practice_questions().filter(qid__in=qids)}
-    return [public_question(found[q]) | {'subject': found[q].subject} for q in qids if q in found]
+    return [public_question(found[q]) | {'subject': found[q].subject, 'difficulty': found[q].difficulty} for q in qids if q in found]
 
 
 def _reveal_payload(question):
@@ -280,7 +282,7 @@ def _clean_session(data):
     for qid, v in (data.get('st') or {}).items() if isinstance(data.get('st'), dict) else []:
         if qid in known and isinstance(v, dict):
             state[qid] = {'w': [clean_answer(x) for x in (v.get('w') or [])][:20], 's': bool(v.get('s')),
-                          'r': bool(v.get('r')), 'a': clean_answer(v.get('a'))}
+                          'r': bool(v.get('r')), 'a': clean_answer(v.get('a')), 'x': clean_letters(v.get('x'))}
     marked = {q: True for q, v in (data.get('marked') or {}).items() if q in known and v} if isinstance(data.get('marked'), dict) else {}
     try:
         index = max(0, min(int(data.get('i') or 0), max(len(ids) - 1, 0)))
@@ -326,3 +328,71 @@ def add_note(user, word, meaning='', qid=None, context=''):
     note = VocabNote.objects.create(user=user, word=word, meaning=(meaning or '').strip()[:500], question=question,
                                     context=(context or '').strip()[:1000])
     return note, None
+
+
+# Highlight colours and underline styles offered by the toolbar on the question screen (static/js/exam.js).
+HIGHLIGHT_STYLES = ('yellow', 'blue', 'pink', 'solid', 'dashed', 'dotted')
+MAX_HIGHLIGHTS = 100
+
+
+def _clean_highlights(raw):
+    out = []
+    for h in raw if isinstance(raw, list) else []:
+        if not isinstance(h, dict) or h.get('p') not in ('l', 'r') or h.get('c') not in HIGHLIGHT_STYLES:
+            continue
+        start, end = h.get('s'), h.get('e')
+        if type(start) is not int or type(end) is not int or not 0 <= start < end <= 20000:
+            continue
+        out.append({'p': h['p'], 's': start, 'e': end, 'c': h['c'],
+                    'q': str(h.get('q') or '')[:600], 'n': str(h.get('n') or '').strip()[:1000]})
+    return out[:MAX_HIGHLIGHTS]
+
+
+def question_notes(user, qids):
+    """{qid: {text, hl, words}} for the questions this student wrote on."""
+    out = {}
+    rows = QuestionNote.objects.filter(user=user, question__qid__in=qids).values_list('question__qid', 'text', 'highlights')
+    for qid, text, highlights in rows:
+        out[qid] = {'text': text, 'hl': highlights, 'words': []}
+    for note in VocabNote.objects.filter(user=user, question__qid__in=qids).select_related('question').order_by('created_at'):
+        row = out.setdefault(note.question.qid, {'text': '', 'hl': [], 'words': []})
+        row['words'].append({'id': note.pk, 'word': note.word, 'meaning': note.meaning})
+    return out
+
+
+def save_question_note(user, data):
+    """Save the note and highlights of one question (both replace what was there; empty = delete). Returns an error or None."""
+    qid = data.get('qid')
+    question = Question.objects.filter(qid=qid, module__isnull=False, test__is_active=True).first() if isinstance(qid, str) else None
+    if question is None:
+        return 'Unknown question.'
+    raw = data.get('text')
+    text = raw.strip()[:5000] if isinstance(raw, str) else ''
+    highlights = _clean_highlights(data.get('hl'))
+    if text or highlights:
+        QuestionNote.objects.update_or_create(user=user, question=question, defaults={'text': text, 'highlights': highlights})
+    else:
+        QuestionNote.objects.filter(user=user, question=question).delete()
+    return None
+
+
+def notes_list(user, q=''):
+    """Question notes for the My notes page, newest first, each with the page where its question can be opened again."""
+    submitted = set(user.submissions.values_list('test_id', flat=True))
+    practisable = set(practice_questions().filter(notes__user=user).values_list('pk', flat=True))
+    rows = []
+    for note in QuestionNote.objects.filter(user=user).select_related('question__test'):
+        question = note.question
+        haystack = ' '.join([note.text, question.skill, *(f"{h['q']} {h['n']}" for h in note.highlights)]).lower()
+        if q and q.lower() not in haystack:
+            continue
+        if question.pk in practisable:
+            url, label = reverse('practice_question', args=[question.qid]), 'Open question'
+        elif question.test.kind != 'mock' or not question.test.is_active:
+            url, label = '', ''
+        elif question.test_id in submitted:
+            url, label = reverse('test_review', args=[question.test.slug]), 'Open review'
+        else:
+            url, label = reverse('test_start', args=[question.test.slug]), 'Open test'
+        rows.append({'note': note, 'question': question, 'url': url, 'label': label})
+    return rows

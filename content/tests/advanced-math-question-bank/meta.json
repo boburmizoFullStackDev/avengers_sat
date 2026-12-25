@@ -1,0 +1,25 @@
+{
+ "slug": "advanced-math-question-bank",
+ "title": "Advanced Math question bank",
+ "subject": "math",
+ "kind": "practice_bank",
+ "description": "Advanced Math practice questions by skill, with explanations for every choice.",
+ "order": 91,
+ "modules": [
+  {
+   "order": 1,
+   "name": "Equivalent expressions",
+   "section": "math"
+  },
+  {
+   "order": 2,
+   "name": "Nonlinear equations in one variable and systems of equations in two variables",
+   "section": "math"
+  },
+  {
+   "order": 3,
+   "name": "Nonlinear functions",
+   "section": "math"
+  }
+ ]
+}

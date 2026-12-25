@@ -49,11 +49,11 @@ exams/                Test, Module, Question, AnswerKey
   tags.py               the global template library {% load tags %}: render_figure, duration, percent, get_item
   management/commands/  validate_content, import_content
 attempts/             TestProgress, Submission; services.py (save progress, route, submit, re-grade, rank); Results page
-practice/             PracticeAttempt, PracticeSession, VocabNote; services.py (check/reveal, sessions, notes, skill accuracy)
+practice/             PracticeAttempt, PracticeSession, QuestionNote, VocabNote; services.py (check/reveal, sessions, notes, skill accuracy)
 support/              Feedback; services.py (rate limit, daily report, Telegram); management/commands/send_digest
 dashboard/            staff/admin pages (no models); services.py (filters, statistics)
 templates/            every template (base.html + one folder per app)
-static/               css/app.css, js/common.js, js/test.js, js/practice.js, js/regions.js, img/
+static/               css/app.css, js/common.js, js/exam.js (shared by the question screens), js/test.js, js/practice.js, js/regions.js, img/
 content/tests/        one folder per test: meta.json, questions.json, key.json
 deploy/               deploy.sh, gunicorn.service, nginx.conf, crontab.txt, SERVER_SETUP.md
 .github/workflows/    ci.yml (tests), deploy.yml (deploy after CI on main)
@@ -96,8 +96,9 @@ Every page is a function-based view that renders a template extending `templates
 | `/practice/session/new/?...` | new session (picks questions) | student |
 | `/practice/session/` | the unsaved session stored in this browser | student |
 | `/practice/session/<id>/` | a saved session | its owner |
+| `/practice/question/<qid>/` | one practice question on its own (opened from My notes) | student |
 | `/homework/`, `/homework/<slug>/` | homework sets (solved like practice) | student |
-| `/notes/` | vocabulary notes: add, search, delete | student |
+| `/notes/` | My notes: notes and highlights on questions, and words; search, delete | student |
 | `/support/` | support form (the modal on every page posts here) | anyone |
 | `/dashboard/` | tests + student list with filters | staff |
 | `/dashboard/test/<slug>/` (`?format=csv`) | ranked results, country/region filters, CSV | staff |
@@ -124,6 +125,7 @@ and the CSRF token (`X-CSRFToken`, sent by `SAT.api()` in `static/js/common.js`)
 | `POST /api/practice/check/` | `{qid, answer, seconds, clean}` (`clean`: no miss in this session yet) / `{qid, reveal: true}` / `{qid, solution: true}` |
 | `POST /api/practice/sessions/` | save a session to Results; `PUT` with `serverId` updates it |
 | `DELETE /api/practice/sessions/<id>/` | delete a saved session |
+| `POST /api/question-notes/` | `{qid, text, hl}`: the note and highlights of one question; replaces the old ones, empty = delete |
 | `GET/POST /api/notes/`, `DELETE /api/notes/<id>/` | vocabulary notes |
 | `POST /support/` | support message (JSON or form) |
 
@@ -181,11 +183,12 @@ Plain `django.contrib.auth` with sessions. No email verification, no social logi
 | `exams.Module` | test, order, name, section (`math`/`rw`), minutes, route (`none`/`easy`/`hard`) | `unique (test, order)` |
 | `exams.Question` | qid (permanent), test, module (NULL = removed from the files but kept for history), order, subject, skill, difficulty, type (`mc`/`num`), text, choices, figure | |
 | `exams.AnswerKey` | question (1:1), answer (`"B"` or `[3.5]`), show, tolerance, solution, why `{A: ...}`, mistakes `[{answer, why}]`, desmos_steps | never sent before submitting |
-| `attempts.TestProgress` | user, test, answers, marks, module (index), module_started/ended `{order: ms}`, routes, active_sec, started_at, saved_at (ms) | `unique (user, test)`; deleted on submit |
+| `attempts.TestProgress` | user, test, answers, marks, cuts `{qid: [letters]}` (eliminated choices), module (index), module_started/ended `{order: ms}`, routes, active_sec, started_at, saved_at (ms) | `unique (user, test)`; deleted on submit |
 | `attempts.Submission` | user, test, answers, score, total, route, started_at, submitted_at, duration_sec, module_sec, overtime, auto_submitted | `unique (user, test)`: one per student per test |
 | `practice.PracticeAttempt` | user, question, correct (first try), given, tries, solved, revealed, history (last 40) | `unique (user, question)` |
 | `practice.PracticeFlag` | user, question, marked, redo | `unique (user, question)`; no row while both are off |
-| `practice.PracticeSession` | user, subject, title, homework, question_ids, index, marked, state `{qid: {w, s, r, a}}`, time_limit, time_left (0 = untimed) | max 60 per student |
+| `practice.PracticeSession` | user, subject, title, homework, question_ids, index, marked, state `{qid: {w, s, r, a, x}}` (`x` = eliminated choices), time_limit, time_left (0 = untimed) | max 60 per student |
+| `practice.QuestionNote` | user, question, text, highlights `[{p, s, e, c, q, n}]` (pane, start, end, colour or line, quote, note) | `unique (user, question)`; any question, mocks too; at most 100 highlights |
 | `practice.VocabNote` | user, word, meaning, question, context | max 1,500 per student |
 | `support.Feedback` | user (NULL for guests), category, message, contact, page, sender_key, is_read | 8 per sender per Tashkent day |
 
@@ -214,6 +217,30 @@ solved in Practice, not on the test screen.
    `started_at` is set by the first save and never moves.
 5. Modules are taken in order; the student can't go back to a finished module. One question at a time,
    with a navigator, mark-for-review, the timer (can be hidden) and the Desmos panel for Math.
+
+**The question screen** ([static/js/exam.js](../static/js/exam.js)) is the same for mocks, practice and homework:
+
+- **Two panes** with a draggable divider (25-75 %, arrow keys work, double-click resets, remembered in `localStorage`).
+  Reading & Writing: the text before the last empty line is the passage (left), the rest is the question (right, with the
+  choices). Math: the whole question with its figure is on the left, the answers are on the right. Phones, and narrow windows
+  with the calculator open, show one column.
+- **Calculator** (`SAT.calculator()` in [static/js/common.js](../static/js/common.js), Math only): Desmos in a floating window. From
+  1024 px opening it slides the question right by `--calc-push`; dragging the window never moves the question, resizing moves it
+  once on release, and with under 420 px left for the question it floats over instead. The iframe is made on the first opening and
+  then only hidden, so graphs survive closing it and changing the question. Position and size: `zc-calc-box`.
+- **Figure size** (`bindFigures`): every SVG figure has zoom out / in (50-400 %), Reset and full screen. The size is kept per question
+  until the page closes. Full screen covers the question only, so the calculator stays usable. Tables have no zoom bar.
+- **All questions** (`SAT.exam.navigator`): the "Question 4 of 22" pop-up. Practice has two tabs, View by Status and View by Difficulty
+  (`difficulty` comes from `practice.services.bundle()`; mocks don't send it). "Go to summary" opens the overview.
+- **Highlights**: selecting text opens a toolbar (yellow, blue, pink, three underlines, remove, add a note). A highlight is a
+  range of character positions in its pane, where one formula counts as one character, so they are
+  switched on when KaTeX has loaded; the question itself is drawn at once and redrawn then (`SAT.exam.ready`). The quote is stored too: if the text changed, the quote is looked up again.
+- **Notes**: a free note, notes on highlights, and new words (Reading & Writing). Saved 0.7 s after typing with
+  `POST /api/question-notes/`; until the server has them they stay in `localStorage` (`zc-notes:<user>`). They belong to the
+  question, not the session, so they are there the next time, in the test review and on My notes.
+- **Eliminating**: the ABC button shows a struck letter beside each choice. Choosing an eliminated choice brings it back.
+  Kept with the test (`TestProgress.cuts`) or the session (`state[qid].x`).
+- **Hide / Show** for the clock is remembered on the device.
 
 ### 6.3 Timing
 
@@ -270,7 +297,8 @@ the student's own grid-in mistake explained (from `mistakes`), the other common 
   seconds per question), count down only while the page is open, and may be finished after 0:00.
 - **Redo list** (`PracticeFlag.redo`): a wrong answer or a shown answer puts the question on it, a right answer without a miss
   in that session takes it off; the button on the question does both by hand.
-- Vocabulary: on a Reading & Writing question, select a word and press "Save a word" (word, meaning, the sentence).
+- Under the answers are two tabs: Explanation (after answering) and Notes (section 6.2). A word selected in a Reading & Writing
+  passage is put into "New words"; its sentence is saved with it.
 
 ---
 
@@ -422,6 +450,7 @@ from the test but old results keep it). Questions without attempts that were rem
 of 22 December 2026, one module per skill. qids are the export's ids in lower case (`sat-rw-000001`).
 `content/tests/algebra-question-bank/` is the Math > Algebra bank: 679 questions with explanations from the College Board question
 bank PDF, one module per skill. qids are `sat-math-<College Board id>`; formulas are KaTeX and graphs are figure specs.
+`content/tests/advanced-math-question-bank/` is the Math > Advanced Math bank, made the same way: 585 questions in three skills.
 
 ---
 
@@ -470,14 +499,15 @@ is checked against it unless it says `"free": true`.
 | type | fields |
 |---|---|
 | `scatter` | `points: [[x, y], ...]`, optional `x`, `y`, `grid`, `fit: "linear"` (least squares) or `{"fn": "..."}`, `xlabel`, `ylabel`, `title` |
-| `line` | `points: [[x, y], ...]` or `series: [{name, points, dashed}]`, `x`, `xstep`, `x_reverse` (larger values on the left), `y`, `ystep`, `markers`, labels, `title` |
+| `line` | `points: [[x, y], ...]` or `series: [{name, points, dashed}]`, `x`, `xstep`, `x_reverse` (larger values on the left), `y`, `ystep`, `markers`, `xnames: ["Mon", "Tue"]` (instead of the numbers), `notes: [{at, text, dx, dy}]`, labels, `title` |
 | `bar` | `categories: [...]`, `values: [...]` or `series: [{name, values, marks}]` (`marks`: a text over each bar, e.g. `["*", ""]`), `stacked`, `horizontal`, `value_labels: "%"`, `refline: {value, label}`, `y`, `ystep`, `xlabel`, `ylabel`, `title` |
 | `histogram` | `edges: [0, 10, 20]`, `counts: [n, n]` (one per bin), `y`, `ystep`, labels, `title` |
 | `boxplot` | `boxes: [{label, min, q1, median, q3, max}` or `{label, data: [...]}]`, `x`, `step`, `xlabel`, `title` |
 | `dotplot` | `values: [...]` or `counts: {"3": 2}`, `x`, `step`, `xlabel`, `title` |
-| `table` | `headers: [...]`, `rows: [[...], ...]`, `caption`, `row_headers`, `notes: [...]` (cells may contain KaTeX) |
+| `table` | `headers: [...]`, `rows: [[...], ...]`, `groups: [[text, columns], ...]` (a row above the headers), `caption`, `row_headers`, `notes: [...]` (cells may contain KaTeX) |
 | `numberline` | `x: [min, max]`, `step`, `labels`, `points: [{x, open, label}]`, `rays: [{from, dir: "left"/"right", open}]`, `segments: [{from, to, open: [bool, bool]}]` |
-| `geometry` | `points: {"A": [x, y]}` (names starting with `_` are not labelled), `polygons: [["A","B","C"]]`, `segments: [["A","B"] or {from, to, dashed}]`, `sides: [{from, to, label, draw, dashed}]`, `circles: [{center, r} or {center, through}]`, `arcs: [{center, r, from, to, label}]` (degrees, counter-clockwise), `angles: [{at, from, to, right, label}]`, `ticks: [{from, to, count}]`, `labels: [{at, text, dx, dy}]`, `hide_points`, `not_to_scale` |
+| `geometry` | `points: {"A": [x, y]}` (names starting with `_` are not labelled), `polygons: [["A","B","C"]]`, `segments: [["A","B"] or {from, to, dashed}]`, `sides: [{from, to, label, draw, dashed}]`, `circles: [{center, r} or {center, through}]`, `ellipses: [{center, rx, ry, back_dashed}]`, `arcs: [{center, r, from, to, label}]` (degrees, counter-clockwise), `angles: [{at, from, to, right, label}]`, `ticks: [{from, to, count}]`, `labels: [{at, text, dx, dy}]`, `hide_points`, `not_to_scale` |
+| `group` | `figures: [spec, spec, ...]`: two or more figures of any other type, side by side |
 
 ---
 
@@ -517,6 +547,9 @@ Django admin → Users → tick "Staff status". Give "Superuser status" only to 
 ### Run locally
 
 See [README.md](../README.md): `.env` with `USE_SQLITE=True`, `migrate`, `import_content --all`, `runserver`.
+
+With `DEBUG=True` static links get `?v=<file time>` ([core/storage.py](../core/storage.py)), so the browser never mixes a new page with an old
+cached script. Production uses hashed file names instead.
 
 ### Deploy
 

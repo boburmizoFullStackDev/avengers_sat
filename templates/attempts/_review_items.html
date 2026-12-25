@@ -27,6 +27,8 @@
         <div><small>{{ student_label|default:'Your answer' }}</small>{% if item.given %}<b class="{% if item.correct %}ok{% else %}bad{% endif %}">{{ item.given }}</b>{% else %}<b class="muted">Omitted</b>{% endif %}</div>
     </div>
 
+    {% if item.note %}{% include 'practice/_question_note.html' with note=item.note %}{% endif %}
+
     {% if item.own_mistake or item.solution or item.mistakes or item.desmos_steps %}
     <div class="explain serif">
         {% if item.own_mistake %}<div class="key-idea"><b>Why {{ item.given }} is wrong:</b> {{ item.own_mistake.why|rich }}</div>{% endif %}

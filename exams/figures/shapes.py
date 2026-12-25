@@ -1,6 +1,7 @@
 """table, numberline and geometry figures.
 
 table       {"headers": ["x", "f(x)"], "rows": [[0, 3], [1, 0]], "caption": "...", "row_headers": false,
+             "groups": [["", 1], ["Eye color", 2]],        a row above the headers: [text, columns]
              "notes": ["Rows may not add up to 100 because of rounding."]}
             Cells are text; KaTeX in a cell ("$\\frac{1}{2}$") is rendered by the page.
 
@@ -13,6 +14,7 @@ geometry    {"points": {"A": [0, 0], "B": [4, 0], "C": [0, 3]},
              "segments": [["A", "C"], {"from": "B", "to": "D", "dashed": true}],
              "sides": [{"from": "A", "to": "B", "label": "4"}],
              "circles": [{"center": "O", "r": 3} | {"center": "O", "through": "A"}],
+             "ellipses": [{"center": "O", "rx": 3, "ry": 1, "back_dashed": true}],    upper half dashed
              "arcs": [{"center": "O", "r": 2, "from": 0, "to": 90, "label": "..."}],   degrees, counter-clockwise
              "angles": [{"at": "C", "from": "A", "to": "B", "right": true, "label": "x°"}],
              "ticks": [{"from": "A", "to": "B", "count": 1}],                         equal-length marks
@@ -35,6 +37,9 @@ def validate_table(spec):
     width = len(spec['headers']) if isinstance(spec.get('headers'), list) else len(rows[0])
     if any(len(r) != width for r in rows):
         return [f'every table row must have {width} cells.']
+    groups = spec.get('groups')
+    if groups is not None and (not isinstance(groups, list) or sum(g[1] for g in groups) != width):
+        return [f'table "groups" must cover {width} columns.']
     if not isinstance(spec.get('notes', []), list):
         return ['table "notes" must be a list of texts.']
     return []
@@ -47,8 +52,13 @@ def render_table(spec, uid):
     out = ["<table class='fig-table'>"]
     if spec.get('caption'):
         out.append(f"<caption>{rich(spec['caption'])}</caption>")
+    head = ''
+    if spec.get('groups'):
+        head += '<tr>' + ''.join(f"<th colspan='{int(n)}'>{rich(t)}</th>" for t, n in spec['groups']) + '</tr>'
     if spec.get('headers'):
-        out.append('<thead><tr>' + ''.join(cell('th', h) for h in spec['headers']) + '</tr></thead>')
+        head += '<tr>' + ''.join(cell('th', h) for h in spec['headers']) + '</tr>'
+    if head:
+        out.append(f'<thead>{head}</thead>')
     out.append('<tbody>')
     for row in spec['rows']:
         cells = [cell('th' if spec.get('row_headers') and i == 0 else 'td', v) for i, v in enumerate(row)]
@@ -156,6 +166,10 @@ def validate_geometry(spec):
             need(c['through'], 'circle through')
         elif not _is_num(c.get('r')) or c['r'] <= 0:
             errors.append('circle/arc needs a positive "r" or "through".')
+    for e in spec.get('ellipses', []):
+        need(e.get('center'), 'ellipse center')
+        if not all(_is_num(e.get(k)) and e[k] > 0 for k in ('rx', 'ry')):
+            errors.append('ellipse needs positive "rx" and "ry".')
     for i, a in enumerate(spec.get('angles', [])):
         for k in ('at', 'from', 'to'):
             need(a.get(k), f'angles[{i}].{k}')
@@ -198,6 +212,13 @@ def render_geometry(spec, uid):
         a, b = (s['from'], s['to']) if isinstance(s, dict) else (s[0], s[1])
         dashed = s.get('dashed', False) if isinstance(s, dict) else False
         out.append(svg.line(*P(a), *P(b), svg.INK, 1.8, dashed))
+    for e in spec.get('ellipses', []):
+        x, y = P(e['center'])
+        rx, ry = svg.num(e['rx'] * scale), svg.num(e['ry'] * scale)
+        a, b, y = svg.num(x - e['rx'] * scale), svg.num(x + e['rx'] * scale), svg.num(y)
+        for sweep in (1, 0):  # the upper half, then the lower half
+            out.append(svg.path(f'M{a},{y} A{rx},{ry} 0 0 {sweep} {b},{y}', color=svg.INK, width=1.8,
+                                dashed=bool(sweep and e.get('back_dashed'))))
     for a in spec.get('arcs', []):
         cx, cy = _resolve(pts, a['center'])
         r = math.dist((cx, cy), _resolve(pts, a['through'])) if 'through' in a else a['r']

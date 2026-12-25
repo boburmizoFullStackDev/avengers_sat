@@ -1,21 +1,46 @@
 {% extends 'base.html' %}
+{% load tags %}
 {% block title %}My notes{% endblock %}
 {% block page_title %}My notes{% endblock %}
 {% block content %}
 <div class="view-head">
     <div>
         <h1>My notes</h1>
-        <p>Your vocabulary. In a Reading &amp; Writing question, select a word and press "Save a word".</p>
+        <p>Everything you wrote while solving. Press "Notes" on any question, or select text to highlight it and add a note.</p>
     </div>
 </div>
 
 <div class="notes-layout">
     <div>
         <form class="search-row mb-3" method="get">
-            <input class="zinput" type="search" name="q" value="{{ q }}" placeholder="Search your words" aria-label="Search">
+            <input class="zinput" type="search" name="q" value="{{ q }}" placeholder="Search your notes and words" aria-label="Search">
             <button class="zb zb-ghost">Search</button>
         </form>
-        <div class="muted mb-2" style="font-size:13.5px">{{ count }} word{{ count|pluralize }}{% if q %} matching "{{ q }}" · <a href="{% url 'notes' %}">show all</a>{% endif %}</div>
+        {% if q %}<div class="muted mb-3" style="font-size:13.5px">Showing notes and words that match "{{ q }}" · <a href="{% url 'notes' %}">show all</a></div>{% endif %}
+
+        <h2 class="notes-h">Notes on questions <span>{{ question_notes|length }}</span></h2>
+        <div class="qnotes">
+            {% for row in question_notes %}
+            <article class="word">
+                <div class="word-top">
+                    <div class="word-meta" style="margin:0;padding:0">{% if row.question.skill %}{{ row.question.skill }} · {% endif %}{{ row.question.test.title }} · {{ row.note.updated_at|date:'j M Y' }}</div>
+                    <form method="post" action="{% url 'question_note_delete' row.note.pk %}" class="m-0" onsubmit="return confirm('Delete this note and its highlights?')">
+                        {% csrf_token %}<button class="res-del" title="Delete" aria-label="Delete this note">{% include 'partials/icon.html' with name='trash' %}</button>
+                    </form>
+                </div>
+                {% if row.note.text %}<div class="word-m" style="white-space:pre-line">{{ row.note.text }}</div>{% endif %}
+                {% for h in row.note.highlights %}
+                <div class="nb-card nb-{{ h.c }} mb-0"><blockquote{% if not h.n %} class="mb-0"{% endif %}>{{ h.q|rich }}</blockquote>{% if h.n %}<p>{{ h.n }}</p>{% endif %}</div>
+                {% endfor %}
+                <details class="qnote-q"><summary>Show the question</summary><div class="q-text">{{ row.question.text|rich }}</div></details>
+                {% if row.url %}<div><a class="zb zb-ghost zb-sm" href="{{ row.url }}">{{ row.label }}</a></div>{% endif %}
+            </article>
+            {% empty %}
+            <div class="empty">{% if q %}<b>No notes match "{{ q }}"</b>Try another search.{% else %}<b>No notes yet</b>Open any question and press "Notes" to write one.{% endif %}</div>
+            {% endfor %}
+        </div>
+
+        <h2 class="notes-h">Words <span>{{ count }}</span></h2>
         <div class="word-grid rise">
             {% for n in notes %}
             <div class="word">

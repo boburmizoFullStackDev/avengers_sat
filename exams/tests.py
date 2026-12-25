@@ -136,6 +136,7 @@ ALL_FIGURES = {
     'boxplot': {'type': 'boxplot', 'boxes': [{'label': 'A', 'min': 1, 'q1': 2, 'median': 3, 'q3': 4, 'max': 5},
                                              {'data': [1, 3, 5, 7, 9, 11]}]},
     'dotplot': {'type': 'dotplot', 'values': [1, 2, 2, 3]},
+    'group': {'type': 'group', 'figures': [{'type': 'dotplot', 'values': [1, 2]}, {'type': 'dotplot', 'values': [2, 3]}]},
 }
 
 
@@ -200,6 +201,36 @@ class FigureTests(SimpleTestCase):
             return float(html.split("d='M")[1].split(',')[0])
         self.assertLess(first_x(), first_x(x_reverse=True))
         self.assertTrue(validate_figure({'type': 'line', 'points': [[0, 1], [1, 9]], 'y': [0, 3]}))
+
+    def test_line_with_names_and_notes(self):
+        spec = {'type': 'line', 'points': [[1, 1], [2, 2]], 'y': [0, 3], 'xnames': ['Mon', 'Tue'], 'notes': [{'at': [2, 2], 'text': '(Tue, 2)'}]}
+        self.assertEqual(validate_figure(spec), [])
+        html = str(render_figure(spec))
+        for text in ('Mon', 'Tue', '(Tue, 2)'):
+            self.assertIn(text, html)
+        self.assertTrue(validate_figure({**spec, 'xnames': ['Mon']}))
+
+    def test_group(self):
+        table = {'type': 'table', 'headers': ['x'], 'rows': [['1']]}
+        dots = {'type': 'dotplot', 'values': [1, 2, 2]}
+        spec = {'type': 'group', 'figures': [table, dots]}
+        self.assertEqual(validate_figure(spec), [])
+        html = str(render_figure(spec))
+        self.assertIn('<table', html)
+        self.assertIn('<svg', html)
+        self.assertTrue(validate_figure({'type': 'group', 'figures': [table]}))
+        self.assertTrue(validate_figure({'type': 'group', 'figures': [table, spec]}))
+        self.assertIn('figures[1]', validate_figure({'type': 'group', 'figures': [table, {'type': 'pie'}]})[0])
+
+    def test_table_groups_and_ellipses(self):
+        table = {'type': 'table', 'headers': ['', 'Blue', 'Brown'], 'rows': [['A', '1', '2']], 'groups': [['', 1], ['Eye color', 2]]}
+        self.assertEqual(validate_figure(table), [])
+        self.assertIn("colspan='2'>Eye color", str(render_figure(table)))
+        self.assertTrue(validate_figure({**table, 'groups': [['Eye color', 2]]}))
+        shape = {'type': 'geometry', 'points': {'O': [0, 0], 'A': [3, 4]}, 'segments': [['O', 'A']], 'ellipses': [{'center': 'O', 'rx': 3, 'ry': 1, 'back_dashed': True}]}
+        self.assertEqual(validate_figure(shape), [])
+        self.assertIn('dasharray', str(render_figure(shape)))
+        self.assertTrue(validate_figure({**shape, 'ellipses': [{'center': 'O', 'rx': 0, 'ry': 1}]}))
 
 
 class RichTextTests(SimpleTestCase):

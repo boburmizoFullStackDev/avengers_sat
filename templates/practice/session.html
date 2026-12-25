@@ -11,13 +11,16 @@
             <div class="exam-sub"><span id="saveState">&nbsp;</span></div>
         </div>
         <div class="exam-clock">
-            <div class="timer d-none" id="practiceTimer" role="timer" aria-label="Time left"></div>
+            <div class="clock-row d-none" id="clockRow">
+                <div class="timer" id="practiceTimer" role="timer" aria-label="Time left"></div>
+                <button class="hide-pill" id="timerToggle" type="button">Hide</button>
+            </div>
             <div class="time-up d-none" id="timeUp" role="status">Time is up. You can still finish.</div>
             <div class="tally" id="sessionStats"></div>
         </div>
         <div class="exam-tools">
             <button class="tool" id="desmosToggle" type="button" aria-pressed="false">{% include 'partials/icon.html' with name='calc' %}Calculator</button>
-            <button class="tool" id="noteBtn" type="button" title="Select a word in the question first">{% include 'partials/icon.html' with name='word' %}Save a word</button>
+            <button class="tool" id="notesToggle" type="button" title="Your notes on this question">{% include 'partials/icon.html' with name='notes' %}Notes</button>
             <button class="tool d-none" id="attemptsToggle" type="button" aria-controls="attemptsPanel">{% include 'partials/icon.html' with name='history' %}Attempts</button>
             <button class="tool primary" id="saveBtn" type="button" title="Keep this session in Results">{% include 'partials/icon.html' with name='save' %}Save</button>
             <a class="tool" href="{% url 'practice' %}">{% include 'partials/icon.html' with name='logout' %}Exit</a>
@@ -27,16 +30,25 @@
 
     <div class="exam-body">
         {% include 'partials/exam_parts.html' with part='desmos' %}
-        <div class="exam-scroll">
-            <div class="exam-col">
-                <div id="questionArea"><div class="muted">Loading…</div></div>
+        <div class="split" id="split">
+            <section class="pane pane-l" id="paneLeft" aria-label="Passage or question" tabindex="0"><div class="pane-in" id="passageArea"><div class="muted">Loading…</div></div></section>
+            {% include 'partials/exam_parts.html' with part='divider' %}
+            <section class="pane pane-r" id="paneRight" aria-label="Answers" tabindex="0"><div class="pane-in">
+                <div id="questionArea"></div>
                 <div class="check-row" id="checkRow">
                     <button class="zb zb-primary" id="checkBtn" type="button">Check</button>
                     <button class="zb zb-ghost" id="revealBtn" type="button">Show answer</button>
                 </div>
-                <div id="feedback"></div>
-            </div>
+                <div id="feedback" aria-live="polite"></div>
+                <div class="qtabs" role="tablist" aria-label="Explanation and notes">
+                    <button type="button" role="tab" id="tabExplain" aria-controls="explainPanel" title="Answer the question first" disabled>Explanation</button>
+                    <button type="button" role="tab" id="tabNotes" aria-controls="notesPanel">Notes</button>
+                </div>
+                <div id="explainPanel" role="tabpanel" aria-labelledby="tabExplain"></div>
+                <div id="notesPanel" role="tabpanel" aria-labelledby="tabNotes"></div>
+            </div></section>
         </div>
+        {% include 'partials/exam_parts.html' with part='summary' mode='practice' %}
         <aside class="side-sheet" id="attemptsPanel" aria-label="Attempts">
             <div class="side-sheet-head"><span>Your attempts</span><button type="button" class="icon-btn" id="attemptsClose" aria-label="Close">&times;</button></div>
             <div class="side-sheet-body" id="attemptsList"></div>
@@ -57,28 +69,9 @@
     </footer>
 </div>
 
-<div class="modal fade" id="noteModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content" id="noteForm">
-            <div class="modal-header"><h2 class="modal-title">Save a word</h2>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-            <div class="modal-body">
-                <label class="zlabel" for="noteWord">Word</label>
-                <input class="form-control" id="noteWord" maxlength="100" required>
-                <label class="zlabel" for="noteMeaning">Meaning</label>
-                <input class="form-control" id="noteMeaning" maxlength="500">
-                <label class="zlabel" for="noteContext">Sentence</label>
-                <textarea class="form-control" id="noteContext" rows="3" maxlength="1000"></textarea>
-                <div class="help mt-2" id="noteStatus"></div>
-            </div>
-            <div class="modal-footer"><button type="button" class="zb zb-ghost" data-bs-dismiss="modal">Cancel</button><button class="zb zb-primary">Save to My Notes</button></div>
-        </form>
-    </div>
-</div>
-
 {{ questions|json_script:'practice-questions' }}
 {{ session|json_script:'practice-session' }}
 {{ config|json_script:'practice-config' }}
-<script id="practice-urls" type="application/json">{"check": "{% url 'api_practice_check' %}", "questions": "{% url 'api_practice_questions' %}", "flag": "{% url 'api_practice_flag' %}", "sessions": "{% url 'api_practice_sessions' %}", "notes": "{% url 'api_notes' %}", "practice": "{% url 'practice' %}", "local": "{% url 'practice_session_local' %}", "saved": "/practice/session/"}</script>
+<script id="practice-urls" type="application/json">{"check": "{% url 'api_practice_check' %}", "questions": "{% url 'api_practice_questions' %}", "flag": "{% url 'api_practice_flag' %}", "sessions": "{% url 'api_practice_sessions' %}", "words": "{% url 'api_notes' %}", "note": "{% url 'api_question_notes' %}", "practice": "{% url 'practice' %}", "local": "{% url 'practice_session_local' %}", "saved": "/practice/session/"}</script>
 {% endblock %}
-{% block extra_js %}<script src="{% static 'js/practice.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/exam.js' %}"></script><script src="{% static 'js/practice.js' %}"></script>{% endblock %}

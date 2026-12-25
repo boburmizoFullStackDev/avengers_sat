@@ -4,7 +4,8 @@ scatter   {"points": [[x, y], ...], "x": [0, 10], "y": [0, 50], "grid": 1,
            "fit": "linear" | {"fn": "2x+3"}, "xlabel", "ylabel", "title"}
 line      {"series": [{"name": "A", "points": [[x, y], ...]}] | "points": [[x, y], ...],
            "x": [..], "xstep": 1, "x_reverse": false, "y": [..], "ystep": 2, "markers": true,
-           "xlabel", "ylabel", "title"}
+           "xnames": ["Mon", "Tue"] (names instead of the numbers on the x-axis),
+           "notes": [{"at": [x, y], "text": "(2003, 40)", "dx", "dy"}], "xlabel", "ylabel", "title"}
 bar       {"categories": ["Mon", "Tue"], "values": [3, 5] | "series": [{"name", "values", "marks": ["*", ""]}],
            "stacked": false, "horizontal": false, "value_labels": "%",
            "refline": {"value": 100, "label": "baseline"},
@@ -141,6 +142,10 @@ def validate_line(spec):
         if not isinstance(s, dict) or not _xy_list(s.get('points')) or len(s.get('points', [])) < 2:
             errors.append(f'series[{i}] needs at least two points [[x, y], ...].')
     errors += _check_common(spec)
+    if not errors and 'xnames' in spec:
+        n = len({p[0] for s in series for p in s['points']})
+        if not isinstance(spec['xnames'], list) or len(spec['xnames']) != n:
+            errors.append(f'"xnames" must have {n} names (one per x value).')
     return errors or _outside(spec, [p[1] for s in series for p in s['points']])
 
 
@@ -148,6 +153,7 @@ def validate_line(spec):
 
 TITLE, LABEL, TICK = 17, 15, 14          # font sizes
 LINE_H = 19
+TURN = 200                               # slot of number names: never wrapped, turned when crowded
 
 
 def _axis_format(step):
@@ -215,7 +221,16 @@ class Frame:
         self.out.append(svg.line(self.left, y, self.left + self.w, y, svg.AXIS, 1.1))
 
     def names_below(self, items, slot):
-        """Names under the axis at [(x, text)], wrapped to the slot width. Returns the lowest y used."""
+        """Names under the axis at [(x, text)], wrapped to the slot width. Returns the lowest y used.
+
+        Numbers that would touch each other (e.g. many years) are turned by 45 degrees.
+        """
+        gaps = [b[0] - a[0] for a, b in zip(sorted(items), sorted(items)[1:])]
+        widest = max((svg.text_width(t, TICK) for _, t in items), default=0)
+        if slot == TURN and gaps and min(gaps) < widest + 5:
+            for x, t in items:
+                self.out.append(svg.text(x + 4, self.bottom + 12, t, anchor='end', size=TICK, rotate=-45))
+            return self.bottom + 12 + widest * .72
         rows = [(x, svg.wrap(t, slot, TICK)) for x, t in items]
         for x, lines in rows:
             for i, t in enumerate(lines):
@@ -295,7 +310,8 @@ def render_line(spec, uid):
     for v in ticks:
         frame.out.append(svg.line(px(v), frame.top, px(v), frame.bottom + 5, svg.GRID, svg.GRID_WIDTH))
     frame.axes()
-    end = frame.names_below([(px(v), svg.tick_label(v)) for v in ticks], 200)
+    names = spec.get('xnames') or [svg.tick_label(v) for v in ticks]
+    end = frame.names_below([(px(v), t) for v, t in zip(ticks, names)], TURN)
     legend, marks = [], []
     show = spec.get('markers', True)
     for i, s in enumerate(series):
@@ -314,6 +330,9 @@ def render_line(spec, uid):
                         + (_marker(kind, x + 25, y) if show else ''))
             legend.append((s['name'], sample, 50))
     frame.out += marks
+    for n in spec.get('notes', []):
+        frame.out.append(svg.text(px(n['at'][0]) + n.get('dx', 8), frame.y(n['at'][1]) + n.get('dy', -10), n['text'],
+                                  anchor='start', size=TICK, halo=True))
     return frame.finish('Line graph', end, legend)
 
 
@@ -434,7 +453,7 @@ def render_histogram(spec, uid):
     for a, b, c in zip(edges, edges[1:], counts):
         frame.out.append(_rect(px(a), frame.y(c), px(b) - px(a), frame.y(frame.base()) - frame.y(c), svg.BARS[1]))
     frame.axes()
-    end = frame.names_below([(px(e), svg.tick_label(e)) for e in edges], 200)
+    end = frame.names_below([(px(e), svg.tick_label(e)) for e in edges], TURN)
     return frame.finish('Histogram', end)
 
 
@@ -483,8 +502,8 @@ def render_boxplot(spec, uid):
     w = spec.get('width', 400)
     top = 26 if spec.get('title') else 10
     row = 46
-    h = top + row * len(boxes) + 44
-    label_pad = 60 if any(b.get('label') for b in boxes) else 24
+    h = top + row * len(boxes) + (54 if spec.get('xlabel') else 38)
+    label_pad = max([24] + [svg.text_width(b['label'], 14) + 26 for b in boxes if b.get('label')])
     plane, out = _number_axis(spec, [v for b in boxes for v in _five(b)], w, top + row * len(boxes) + 8, label_pad)
     for i, b in enumerate(boxes):
         lo, q1, med, q3, hi = _five(b)
@@ -531,8 +550,8 @@ def render_dotplot(spec, uid):
     w = spec.get('width', 400)
     top = 26 if spec.get('title') else 10
     r = 6
-    h = top + max(counts.values() or [1]) * (2 * r + 2) + 50
-    axis_y = h - 36
+    axis_y = top + max(counts.values() or [1]) * (2 * r + 2) + 14
+    h = axis_y + (48 if spec.get('xlabel') else 32)
     plane, out = _number_axis(spec, list(counts), w, axis_y)
     for v, n in counts.items():
         for k in range(n):

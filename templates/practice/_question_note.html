@@ -1,0 +1,12 @@
+{# A student's note on one question. note = {text, hl, words} from practice.services.question_notes() #}
+{% load tags %}
+{% if note.text or note.hl or note.words %}
+<div class="nb-box mt-3">
+    <div class="nb-head"><b>My notes</b></div>
+    {% if note.text %}<p style="white-space:pre-line" class="mb-2">{{ note.text }}</p>{% endif %}
+    {% for h in note.hl %}
+    <div class="nb-card nb-{{ h.c }}"><blockquote{% if not h.n %} class="mb-0"{% endif %}>{{ h.q|rich }}</blockquote>{% if h.n %}<p>{{ h.n }}</p>{% endif %}</div>
+    {% endfor %}
+    {% for w in note.words %}<div class="nb-word"><b>{{ w.word }}</b><span>{{ w.meaning }}</span></div>{% endfor %}
+</div>
+{% endif %}

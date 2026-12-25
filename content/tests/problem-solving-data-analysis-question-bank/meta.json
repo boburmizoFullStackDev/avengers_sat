@@ -1,0 +1,45 @@
+{
+ "slug": "problem-solving-data-analysis-question-bank",
+ "title": "Problem-Solving and Data Analysis question bank",
+ "subject": "math",
+ "kind": "practice_bank",
+ "description": "Problem-Solving and Data Analysis practice questions by skill, with explanations for every choice.",
+ "order": 92,
+ "modules": [
+  {
+   "order": 1,
+   "name": "Ratios, rates, proportional relationships, and units",
+   "section": "math"
+  },
+  {
+   "order": 2,
+   "name": "Percentages",
+   "section": "math"
+  },
+  {
+   "order": 3,
+   "name": "One-variable data: Distributions and measures of center and spread",
+   "section": "math"
+  },
+  {
+   "order": 4,
+   "name": "Two-variable data: Models and scatterplots",
+   "section": "math"
+  },
+  {
+   "order": 5,
+   "name": "Probability and conditional probability",
+   "section": "math"
+  },
+  {
+   "order": 6,
+   "name": "Inference from sample statistics and margin of error",
+   "section": "math"
+  },
+  {
+   "order": 7,
+   "name": "Evaluating statistical claims: Observational studies and experiments",
+   "section": "math"
+  }
+ ]
+}

@@ -27,6 +27,23 @@ TYPES = {
 }
 
 
+def _validate_group(spec):
+    parts = spec.get('figures')
+    if not isinstance(parts, list) or len(parts) < 2:
+        return ['group needs "figures": two or more figure specs.']
+    if any(isinstance(p, dict) and p.get('type') == 'group' for p in parts):
+        return ['a group cannot contain a group.']
+    return [f'figures[{i}]: {e}' for i, p in enumerate(parts) for e in (validate_figure(p) if p else ['empty'])]
+
+
+def _render_group(spec, uid):
+    parts = (f"<div class='fig-{p['type']}'>{TYPES[p['type']][1](p, _uid(p))}</div>" for p in spec['figures'])
+    return ''.join(parts)
+
+
+TYPES['group'] = (_validate_group, _render_group)
+
+
 def validate_figure(spec):
     if spec is None:
         return []

@@ -96,6 +96,11 @@ def _clean_answers(test_qids, raw):
     return out
 
 
+def clean_letters(raw):
+    """Eliminated choices as sent by the browser: a sorted list of A-D without repeats."""
+    return sorted({v for v in raw if v in ('A', 'B', 'C', 'D')}) if isinstance(raw, list) else []
+
+
 def _int_map(raw, allowed):
     if not isinstance(raw, dict):
         return {}
@@ -139,9 +144,11 @@ def save_progress(user, item):
         module = max(0, min(int(item.get('module') or 0), max(len(orders) - 1, 0)))
     except (TypeError, ValueError):
         active, module = 0, 0
+    cuts = item.get('cuts') if isinstance(item.get('cuts'), dict) else {}
     fields = {
         'answers': _clean_answers(qids, item.get('answers')),
         'marks': {q: True for q, v in (item.get('marks') or {}).items() if q in qids and v} if isinstance(item.get('marks'), dict) else {},
+        'cuts': {q: v for q, v in ((q, clean_letters(raw)) for q, raw in cuts.items() if q in qids) if v},
         'module': module,
         'module_started': _int_map(item.get('moduleStart'), orders),
         'module_ended': _int_map(item.get('moduleEnd'), orders),

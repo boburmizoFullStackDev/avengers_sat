@@ -1,4 +1,4 @@
-/* Practice and homework sessions: check each answer, try again, or reveal; attempts panel; vocabulary notes.
+/* Practice and homework sessions: check each answer, try again, or reveal; attempts panel; explanation and notes tabs.
 
 An unsaved session lives only in this browser (localStorage). "Save to Results" stores it on the server;
 after that every change is synced (debounced 1.2 s, plus keepalive when the page is closed).
@@ -9,12 +9,13 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   const read = (id) => JSON.parse($(id).textContent);
   const esc = SAT.escapeHtml;
   const rich = SAT.richText;
-  const nav = SAT.navPopup();
+  const X = SAT.exam;
   const cfg = read("practice-config");
   const urls = read("practice-urls");
   let questions = read("practice-questions");
   const fromServer = read("practice-session");
-  const LOCAL_KEY = `avsat-practice-v1:${cfg.user}`;
+  // A single question opened from My notes must not replace the unsaved session.
+  const LOCAL_KEY = `avsat-${cfg.mode === "single" ? "single" : "practice"}-v1:${cfg.user}`;
   const HW_KEY = `avsat-hw-v1:${cfg.user}:${cfg.homework}`;
   const SYNC_MS = 1200;
 
@@ -36,7 +37,9 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   }
 
   async function init() {
-    if (cfg.mode === "new") {
+    if (cfg.mode === "single") {
+      s = newSession(fromServer.ids);
+    } else if (cfg.mode === "new") {
       s = newSession(fromServer.ids);
       store(LOCAL_KEY, { current: s });
       window.history.replaceState(null, "", urls.local);
@@ -48,8 +51,9 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
         questions = data.questions || [];
         history = data.history || {};
         flags = data.flags || {};
+        book.load(data.notes);
       } catch (e) {
-        $("questionArea").innerHTML = '<div class="alert alert-danger">Could not load the questions. Check your connection and reload.</div>';
+        $("passageArea").innerHTML = '<div class="alert alert-danger">Could not load the questions. Check your connection and reload.</div>';
         return;
       }
       $("sessionTitle").textContent = s.title || "Practice session";
@@ -66,11 +70,12 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     s.marked = s.marked || {};
     s.i = Math.min(s.i || 0, Math.max(s.ids.length - 1, 0));
     if (!s.ids.length) {
-      $("questionArea").innerHTML = '<div class="alert alert-info">These questions are no longer available.</div>';
+      $("passageArea").innerHTML = '<div class="alert alert-info">These questions are no longer available.</div>';
       return;
     }
     if (cfg.mode === "new") s.ids.forEach((id) => { if (flags[id] && flags[id].marked) s.marked[id] = true; });
     startClock();
+    started = true;
     render();
   }
 
@@ -79,13 +84,14 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   function startClock() {
     if (!s.limit) return;
     const el = $("practiceTimer");
+    const clock = X.clock($("timerToggle"), () => show());
     const show = () => {
       const t = Math.max(0, s.left);
-      el.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+      el.textContent = clock.hidden ? "" : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
       el.classList.toggle("low", t <= 60);
       $("timeUp").classList.toggle("d-none", t > 0);
     };
-    el.classList.remove("d-none");
+    $("clockRow").classList.remove("d-none");
     show();
     let last = Date.now();
     const timer = setInterval(() => {
@@ -154,6 +160,8 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
   const done = (st) => st.s || st.r;
 
   const ICON_REDO = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 0 2-4.5M4 3.5V7h3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  let shownQid = null; // the question on the screen: its passage is not redrawn when an answer changes
+  let started = false;
   let flash = null; // {qid, kind: "wrong"|"right", answer}: animate that choice once
 
   function render() {
@@ -163,13 +171,20 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     const chosen = st.s ? st.a : pending[qid] || "";
     const fx = flash && flash.qid === qid ? flash : null;
     flash = null;
-    const marked = !!s.marked[qid];
+    const isMath = q.subject === "math";
+    const canCut = q.type === "mc" && !done(st);
     const redo = !!(flags[qid] && flags[qid].redo);
-    let html = `<div class="qhead"><span class="qnum">${s.i + 1}</span>` +
-      `<button type="button" class="qmark${marked ? " on" : ""}" data-mark aria-pressed="${marked}">${SAT.ICON_MARK} Mark for Review</button>` +
-      `<button type="button" class="qmark qredo${redo ? " on" : ""}" data-redo aria-pressed="${redo}">${ICON_REDO} Redo list</button>` +
-      `${q.skill ? `<span class="qskill">${esc(q.skill)}</span>` : ""}</div><div class="qhead-rule"></div>`;
-    html += q.figure + `<div class="q-text" id="qText">${rich(q.text)}</div>`;
+    const changed = shownQid !== qid;
+    if (changed) {
+      $("passageArea").innerHTML = (q.skill ? `<div class="qskill">${esc(q.skill)}</div>` : "") + X.passageHtml(q, isMath);
+      SAT.renderMath($("passageArea"));
+      X.bindFigures($("passageArea"), qid);
+      shownQid = qid;
+      tab = done(st) ? "explain" : "notes";
+    }
+    let html = X.headHtml({ number: s.i + 1, marked: !!s.marked[qid], canCut,
+      extra: `<button type="button" class="qmark qredo${redo ? " on" : ""}" data-redo aria-pressed="${redo}" aria-label="Redo list" title="Redo list">${ICON_REDO} <span>Redo list</span></button>` });
+    html += X.stemHtml(q, isMath);
     if (q.type === "mc") {
       const answer = reveals[qid] && reveals[qid].answer;
       html += q.choices.map((c) => {
@@ -180,9 +195,9 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
         const why = done(st) && reveals[qid] && reveals[qid].why[c.id];
         const mark = done(st) && c.id === answer ? '<span class="tag" style="background:var(--good-soft);color:var(--good)">✓ Correct</span>'
           : st.w.includes(c.id) ? '<span class="tag" style="background:var(--bad-soft);color:var(--bad)">✗</span>' : "";
-        return `<button type="button" class="${cls}" data-choice="${esc(c.id)}"${done(st) ? " disabled" : ""}>` +
+        return X.choiceRow(c.id, `<button type="button" class="${cls}" data-choice="${esc(c.id)}"${done(st) ? " disabled" : ""}>` +
           `<span class="letter">${esc(c.id)}</span><span class="ctext">${rich(c.text)}${c.figure}` +
-          `${why ? `<div class="why">${rich(why)}</div>` : ""}</span>${mark}</button>`;
+          `${why ? `<div class="why">${rich(why)}</div>` : ""}</span>${mark}</button>`, (st.x || []).includes(c.id), canCut, c.figure);
       }).join("");
     } else {
       html += `<div class="gridin"><label for="numAnswer">Your answer (e.g. 3.5 or 7/2), then press Enter</label>
@@ -196,9 +211,12 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     area.querySelector("[data-redo]").addEventListener("click", () => setFlag(qid, "redo", !redo));
     if (fx && fx.kind === "wrong" && $("numAnswer")) $("numAnswer").animate(
       [{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(0)" }], 420);
-    if (!fx) area.closest(".exam-scroll").scrollTop = 0;
+    if (changed) $("paneLeft").scrollTop = $("paneRight").scrollTop = $("split").scrollTop = 0;
+    X.bindCuts(area, (id) => cut(qid, id), render);
+    X.bindFigures(area, qid);
     area.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => {
       pending[qid] = b.dataset.choice;
+      if ((st.x || []).includes(b.dataset.choice)) { st.x = X.toggleCut(st.x, b.dataset.choice); persist(); }   // choosing brings it back
       render();
     }));
     const input = $("numAnswer");
@@ -210,21 +228,58 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     renderFeedback(qid);
     renderNav();
     renderHistory(qid);
-    $("desmosToggle").classList.toggle("d-none", q.subject !== "math");
-    $("noteBtn").classList.toggle("d-none", q.subject !== "english");
+    $("desmosToggle").classList.toggle("d-none", !isMath);
+    if (!isMath) calc.close();
     $("saveBtn").classList.toggle("d-none", !!s.saved);
     $("prevBtn").disabled = s.i === 0;
     $("nextBtn").disabled = s.i >= s.ids.length - 1;
     $("qpillText").textContent = `Question ${s.i + 1} of ${s.ids.length}`;
-    SAT.renderMath(document.querySelector(".exam-col"));
+    SAT.renderMath(area);
+    book.show(qid, document.querySelectorAll("#split [data-pane]"), !isMath);
     if (done(st) && !reveals[qid]) loadSolution(qid);
   }
+
+  // ---------- eliminating choices ----------
+  function cut(qid, id) {
+    const st = stateOf(qid);
+    st.x = X.toggleCut(st.x, id);
+    if (st.x.includes(pending[qid])) delete pending[qid];
+    persist();
+    render();
+  }
+
+  // ---------- tabs under the answers: explanation (after answering) and notes ----------
+  let tab = "notes";
+  function showTab(name) {
+    if (name) tab = name;
+    const ready = done(stateOf(s.ids[s.i]));
+    const now = tab === "explain" && ready ? "explain" : "notes";
+    $("tabExplain").disabled = !ready;
+    $("tabExplain").title = ready ? "" : "Answer the question first";
+    [["tabExplain", "explainPanel", now === "explain"], ["tabNotes", "notesPanel", now === "notes"]].forEach(([t, p, on]) => {
+      $(t).classList.toggle("on", on);
+      $(t).setAttribute("aria-selected", on);
+      $(p).hidden = !on;
+    });
+  }
+  function openNotes() {
+    showTab("notes");
+    $("notesPanel").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  const book = X.notebook({
+    user: cfg.user, data: cfg.notes, urls: { question: urls.note, words: urls.words },
+    panel: $("notesPanel"), openPanel: openNotes, textOf: (qid) => byId[qid].text,
+    onChange: (any) => ["tabNotes", "notesToggle"].forEach((id) => $(id).classList.toggle("has", any)),
+  });
+  $("tabExplain").addEventListener("click", () => showTab("explain"));
+  $("tabNotes").addEventListener("click", () => showTab("notes"));
+  $("notesToggle").addEventListener("click", () => { openNotes(); book.focus(); });
 
   function renderFeedback(qid, message) {
     const st = stateOf(qid);
     const r = reveals[qid];
     let html = "";
-    if (message) html += message;
+    $("feedback").innerHTML = message || "";
     if (done(st) && r) {
       const ok = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.7 2.7L16 9.5"/></svg>';
       const head = st.s ? `<div class="explain-head ok">${ok} ${st.w.length ? `Correct after ${st.w.length} wrong ${st.w.length === 1 ? "try" : "tries"}` : "Correct on the first try!"}</div>`
@@ -236,28 +291,38 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
         (r.desmos_steps && r.desmos_steps.length ? `<details><summary>Solve it with Desmos</summary><ol>` +
           r.desmos_steps.map((x) => `<li>${esc(x)}</li>`).join("") + "</ol></details>" : "") + "</div>";
     }
-    $("feedback").innerHTML = html;
-    SAT.renderMath($("feedback"));
+    $("explainPanel").innerHTML = html || '<div class="muted">Loading the explanation…</div>';
+    SAT.renderMath($("explainPanel"));
+    showTab();
   }
 
-  function renderNav() {
-    $("navigator").innerHTML = s.ids.map((id, i) => {
-      const st = s.st[id] || {};
-      const w = (st.w || []).length;
-      const cls = ["nav-q", st.s ? (w ? "mixed" : "correct") : st.r ? "wrong" : w ? "tried" : "",
-                   s.marked[id] ? "marked" : "", i === s.i ? "current" : ""].join(" ");
-      return `<button type="button" class="${cls}" data-go="${i}">${i + 1}</button>`;
-    }).join("");
-    $("navigator").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { nav.close(); go(+b.dataset.go); }));
+  const count = () => {
     const all = s.ids.map((id) => s.st[id] || {});
     const first = all.filter((st) => st.s && !(st.w || []).length).length;
     const mixed = all.filter((st) => st.s && (st.w || []).length).length;
     const wrong = all.filter((st) => st.r).length;
-    $("sessionStats").innerHTML = `<span class="ok" title="Right on the first try"><i></i>✓ ${first}</span>` +
-      `<span class="mix" title="Right after retries"><i></i>${mixed}</span>` +
-      `<span class="bad" title="Answer shown"><i></i>✗ ${wrong}</span>` +
-      `<span title="Done">${first + mixed + wrong}/${s.ids.length}</span>`;
-    $("navPopTitle").textContent = s.title || "Practice";
+    return { first, mixed, wrong, left: s.ids.length - first - mixed - wrong };
+  };
+  const nav = X.navigator({
+    go,
+    tiles: () => {
+      const n = count();
+      return [["Correct", n.first, "t-ok"], ["After retries", n.mixed, "t-mix"], ["Incorrect", n.wrong, "t-bad"], ["Unanswered", n.left], ["For review", s.ids.filter((id) => s.marked[id]).length]];
+    },
+    actions: () => (s.saved || cfg.mode === "single" ? [] : [{ label: "Save to Results", primary: true, run: () => $("saveBtn").click() }]),
+  });
+  function renderNav() {
+    nav.draw(s.ids.map((id, i) => {
+      const st = s.st[id] || {};
+      const w = (st.w || []).length;
+      const [cls, state] = st.s ? (w ? ["mixed", "correct after retries"] : ["correct", "correct"]) : st.r ? ["wrong", "incorrect"] : w ? ["tried", "not solved yet"] : ["", "unanswered"];
+      return { cls: `${cls}${s.marked[id] ? " marked" : ""}${i === s.i ? " current" : ""}`, state: state + (s.marked[id] ? ", for review" : ""), level: byId[id].difficulty };
+    }), s.title || "Practice");
+    const n = count();
+    $("sessionStats").innerHTML = `<span class="ok" title="Right on the first try"><i></i>✓ ${n.first}</span>` +
+      `<span class="mix" title="Right after retries"><i></i>${n.mixed}</span>` +
+      `<span class="bad" title="Answer shown"><i></i>✗ ${n.wrong}</span>` +
+      `<span title="Done">${s.ids.length - n.left}/${s.ids.length}</span>`;
   }
 
   function renderHistory(qid) {
@@ -296,6 +361,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
         reveals[qid] = r;
         delete pending[qid];
         flash = { qid, kind: "right" };
+        tab = "explain";
       } else {
         st.w.push(answer);
         flash = { qid, kind: "wrong", answer };
@@ -304,7 +370,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       persist();
       render();
       if (!r.correct) renderFeedback(qid, '<div class="feedback-msg bad">✗ Not quite. Try again, or show the answer.</div>');
-      $("feedback").scrollIntoView({ block: "nearest", behavior: "smooth" });
+      $(r.correct ? "explainPanel" : "feedback").scrollIntoView({ block: "nearest", behavior: "smooth" });
     } catch (e) {
       renderFeedback(qid, `<div class="feedback-msg bad">${esc((e.data && e.data.error) || "Could not check. Try again.")}</div>`);
     } finally {
@@ -319,6 +385,7 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
       const r = await SAT.api(urls.check, { body: { qid, reveal: true, seconds: Math.round((Date.now() - shownAt) / 1000) } });
       history[qid] = r.history;
       stateOf(qid).r = true;
+      tab = "explain";
       noteRedo(qid, true);
       reveals[qid] = r;
       persist();
@@ -351,33 +418,10 @@ after that every change is synced (debounced 1.2 s, plus keepalive when the page
     SAT.api(urls.flag, { body: { qid, [name]: value } }).catch(() => setSave("Offline: the mark was not saved to the question bank"));
   }
   const noteRedo = (qid, on) => { flags[qid] = Object.assign({}, flags[qid], { redo: on }); };
-  SAT.calculator();
+  const calc = SAT.calculator();
+  X.panes();
   $("attemptsToggle").addEventListener("click", () => $("attemptsPanel").classList.toggle("open"));
   $("attemptsClose").addEventListener("click", () => $("attemptsPanel").classList.remove("open"));
 
-  // ---------- vocabulary notes ----------
-  const noteModal = new bootstrap.Modal($("noteModal"));
-  $("noteBtn").addEventListener("click", () => {
-    const word = String(window.getSelection() || "").trim().split(/\s+/).slice(0, 4).join(" ");
-    const text = SAT.plainText(byId[s.ids[s.i]].text).replace(/\s+/g, " ");
-    const sentence = word ? (text.split(/(?<=[.!?])\s+/).find((x) => x.toLowerCase().includes(word.toLowerCase())) || "") : "";
-    $("noteWord").value = word;
-    $("noteMeaning").value = "";
-    $("noteContext").value = sentence;
-    $("noteStatus").textContent = word ? "" : "Tip: select a word in the question first.";
-    noteModal.show();
-  });
-  $("noteForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      await SAT.api(urls.notes, { body: { word: $("noteWord").value, meaning: $("noteMeaning").value,
-                                          context: $("noteContext").value, qid: s.ids[s.i] } });
-      noteModal.hide();
-      setSave(`Saved "${$("noteWord").value}" to My Notes`);
-    } catch (err) {
-      $("noteStatus").textContent = (err.data && err.data.error) || "Could not save.";
-    }
-  });
-
-  init();
+  X.ready(init, () => { if (started) { shownQid = null; render(); } });
 })();

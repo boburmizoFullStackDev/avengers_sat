@@ -54,25 +54,34 @@ def test_start(request, slug):
 
 @login_required
 def test_take(request, slug):
+    from practice.services import question_notes
+
     test = _mock_test(slug)
     services.auto_submit_expired(request.user)
     if Submission.objects.filter(user=request.user, test=test).exists():
         return redirect('test_review', slug=slug)
     progress = TestProgress.objects.filter(user=request.user, test=test).first()
+    bundle = services.test_bundle(test)
     return render(request, 'attempts/test_take.html', {
         'test': test,
-        'bundle': services.test_bundle(test),
+        'bundle': bundle,
+        'notes': question_notes(request.user, [q['qid'] for m in bundle['modules'] for q in m['questions']]),
         'server_state': progress.as_client() if progress else None,
     })
 
 
 @login_required
 def test_review(request, slug):
+    from practice.services import question_notes
+
     test = get_object_or_404(Test, slug=slug)
     submission = get_object_or_404(Submission, user=request.user, test=test)
     table = services.rank_table(test)
     mine = next(r for r in table if r['submission'].pk == submission.pk)
     result = services.result_view(submission)
+    notes = question_notes(request.user, [item['question'].qid for item in result['items']])
+    for item in result['items']:
+        item['note'] = notes.get(item['question'].qid)
     return render(request, 'attempts/test_review.html', {
         'test': test,
         'submission': submission,

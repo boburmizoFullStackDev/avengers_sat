@@ -198,6 +198,18 @@ class ProgressTests(Base):
         take = self.client.get('/tests/sample-math/take/').content.decode()
         self.assertIn('"sample-04": "10"', take)
 
+    def test_eliminated_choices_are_read_back(self):
+        self.put_progress(cuts={'sample-01': ['D', 'A', 'x'], 'sample-02': [], 'nope': ['A']}, savedAt=ms(), startedAt=ms())
+        items = self.client.get('/api/progress/').json()['items']
+        self.assertEqual(items['sample-math']['cuts'], {'sample-01': ['A', 'D']})
+
+    def test_own_notes_are_shown_in_the_test_and_its_review(self):
+        self.client.post('/api/question-notes/', json.dumps({'qid': 'sample-01', 'text': 'check the vertex', 'hl': []}),
+                         content_type='application/json')
+        self.assertContains(self.client.get('/tests/sample-math/take/'), 'check the vertex')
+        self.submit({'sample-01': 'A'})
+        self.assertContains(self.client.get('/tests/sample-math/review/'), 'check the vertex')
+
     def test_started_at_never_moves(self):
         t0 = timezone.now() - timedelta(minutes=5)
         self.put_progress(savedAt=ms(), startedAt=ms(t0))

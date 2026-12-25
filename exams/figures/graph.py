@@ -149,7 +149,7 @@ def axes(plane, spec, uid, ends=False):
         arrows = f" marker-end='url(#{marker})' marker-start='url(#{marker})'"
         out.append(svg.line(plane.left - 4, ax_y, plane.left + plane.w + 4, ax_y, svg.AXIS, 1.4, extra=arrows))
         out.append(svg.line(ax_x, plane.top + plane.h + 4, ax_x, plane.top - 4, svg.AXIS, 1.4, extra=arrows))
-    corner = ends and (plane.x0 == 0 or plane.y1 == 0 or plane.x1 == 0 or plane.y0 == 0)
+    corner = ends and plane.x0 <= 0 <= plane.x1 and plane.y0 <= 0 <= plane.y1 and (plane.x0 == 0 or plane.y1 == 0 or plane.x1 == 0 or plane.y0 == 0)
 
     if spec.get('numbers', True):
         for v in svg.ticks(plane.x0, plane.x1, tx):

@@ -58,7 +58,7 @@ class PracticeSession(models.Model):
     index = models.PositiveIntegerField(verbose_name='Current question', default=0)
     marked = models.JSONField(verbose_name='Marked', default=dict, blank=True)
     state = models.JSONField(verbose_name='State per question', default=dict, blank=True,
-                             help_text='{qid: {w: [wrong answers], s: solved, r: revealed, a: right answer}}')
+                             help_text='{qid: {w: [wrong answers], s: solved, r: revealed, a: right answer, x: [eliminated choices]}}')
     time_limit = models.PositiveIntegerField(verbose_name='Time limit (seconds)', default=0, help_text='0 = untimed')
     time_left = models.PositiveIntegerField(verbose_name='Time left (seconds)', default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -87,6 +87,28 @@ class PracticeSession(models.Model):
             'homework': self.homework, 'ids': self.question_ids, 'i': self.index, 'marked': self.marked,
             'st': self.state, 'limit': self.time_limit, 'left': self.time_left, 'saved': True, 'createdAt': int(self.created_at.timestamp() * 1000),
         }
+
+
+class QuestionNote(models.Model):
+    """What a student wrote on one question: a free note and the highlighted pieces of its text.
+
+    Works for every question the student can open (practice, homework and mock tests) and is kept across sessions.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='question_notes')
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='notes')
+    text = models.TextField(verbose_name='Note', blank=True, max_length=5000)
+    highlights = models.JSONField(verbose_name='Highlights', default=list, blank=True,
+                                  help_text='[{p: pane "l"|"r", s: start, e: end, c: colour or line, q: quote, n: note}]')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Question note'
+        verbose_name_plural = 'Question notes'
+        unique_together = ('user', 'question')
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f'{self.user.username} · {self.question.qid}'
 
 
 class VocabNote(models.Model):

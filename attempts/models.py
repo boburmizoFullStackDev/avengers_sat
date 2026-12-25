@@ -10,6 +10,7 @@ class TestProgress(models.Model):
     test = models.ForeignKey(Test, on_delete=models.CASCADE, related_name='progress')
     answers = models.JSONField(verbose_name='Answers', default=dict, blank=True)
     marks = models.JSONField(verbose_name='Marked for review', default=dict, blank=True)
+    cuts = models.JSONField(verbose_name='Eliminated choices', default=dict, blank=True, help_text='{qid: ["A", "C"]}')
     module = models.PositiveSmallIntegerField(verbose_name='Current module (index)', default=0)
     module_started = models.JSONField(verbose_name='Module start times (ms)', default=dict, blank=True)
     module_ended = models.JSONField(verbose_name='Module end times (ms)', default=dict, blank=True)
@@ -35,6 +36,7 @@ class TestProgress(models.Model):
             'test': self.test.slug,
             'answers': self.answers,
             'marks': self.marks,
+            'cuts': self.cuts,
             'module': self.module,
             'moduleStart': self.module_started,
             'moduleEnd': self.module_ended,

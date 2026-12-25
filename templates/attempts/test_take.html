@@ -31,6 +31,7 @@
             {% if test.subject == 'math' %}
             <button class="tool" id="desmosToggle" type="button" aria-pressed="false">{% include 'partials/icon.html' with name='calc' %}Calculator</button>
             {% endif %}
+            <button class="tool" id="notesToggle" type="button" aria-pressed="false" aria-controls="notesSheet">{% include 'partials/icon.html' with name='notes' %}Notes</button>
             <a class="tool" href="{% url 'mock_tests' %}" title="Your answers are saved. The timer keeps running.">{% include 'partials/icon.html' with name='logout' %}Exit</a>
         </div>
     </header>
@@ -38,9 +39,16 @@
 
     <div class="exam-body">
         {% include 'partials/exam_parts.html' with part='desmos' %}
-        <div class="exam-scroll">
-            <div class="exam-col" id="questionArea"></div>
+        <div class="split" id="split">
+            <section class="pane pane-l" id="paneLeft" aria-label="Passage or question" tabindex="0"><div class="pane-in" id="passageArea"></div></section>
+            {% include 'partials/exam_parts.html' with part='divider' %}
+            <section class="pane pane-r" id="paneRight" aria-label="Answers" tabindex="0"><div class="pane-in" id="questionArea"></div></section>
         </div>
+        {% include 'partials/exam_parts.html' with part='summary' mode='test' %}
+        <aside class="side-sheet" id="notesSheet" aria-label="Notes">
+            <div class="side-sheet-head"><span id="notesTitle">Notes</span><button type="button" class="icon-btn" id="notesClose" aria-label="Close">&times;</button></div>
+            <div class="side-sheet-body" id="notesPanel"></div>
+        </aside>
     </div>
 
     <div class="dash-rule"></div>
@@ -74,6 +82,7 @@
 
 {{ bundle|json_script:'test-bundle' }}
 {{ server_state|json_script:'server-state' }}
-<script id="test-config" type="application/json">{"user": {{ user.pk }}, "progressUrl": "{% url 'api_progress' %}", "routeUrl": "{% url 'api_route' test.slug %}", "submitUrl": "{% url 'api_submit' test.slug %}", "reviewUrl": "{% url 'test_review' test.slug %}"}</script>
+{{ notes|json_script:'question-notes' }}
+<script id="test-config" type="application/json">{"user": {{ user.pk }}, "progressUrl": "{% url 'api_progress' %}", "routeUrl": "{% url 'api_route' test.slug %}", "submitUrl": "{% url 'api_submit' test.slug %}", "reviewUrl": "{% url 'test_review' test.slug %}", "noteUrl": "{% url 'api_question_notes' %}", "wordUrl": "{% url 'api_notes' %}"}</script>
 {% endblock %}
-{% block extra_js %}<script src="{% static 'js/test.js' %}"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'js/exam.js' %}"></script><script src="{% static 'js/test.js' %}"></script>{% endblock %}

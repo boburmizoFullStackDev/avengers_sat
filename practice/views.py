@@ -10,7 +10,7 @@ from attempts.views import _api_login_required, _json_body
 from exams.models import DIFFICULTY_CHOICES, SUBJECT_CHOICES, TOPIC_SEP, Test
 
 from . import services
-from .models import PracticeAttempt, PracticeSession, VocabNote
+from .models import PracticeAttempt, PracticeSession, QuestionNote, VocabNote
 
 COUNTS = [10, 20, 30, 40]
 
@@ -57,6 +57,7 @@ def _session_page(request, *, mode, questions, session=None, title='', subject='
         'config': {
             'user': request.user.pk, 'mode': mode, 'title': title, 'subject': subject, 'homework': homework,
             'history': services.history(request.user, qids), 'flags': services.flags(request.user, qids),
+            'notes': services.question_notes(request.user, qids),
         },
     })
 
@@ -93,6 +94,14 @@ def practice_new(request):
 def practice_session_local(request):
     """The unsaved session kept in this browser: the page loads its questions by API."""
     return _session_page(request, mode='local', questions=[], title='Practice session')
+
+
+@login_required
+def practice_question(request, qid):
+    """One question on its own (opened from My notes). It does not touch the session kept in the browser."""
+    question = get_object_or_404(services.practice_questions(), qid=qid)
+    return _session_page(request, mode='single', questions=services.bundle([qid]), title=question.skill or 'Practice question',
+                         subject=question.subject, session={'ids': [qid]})
 
 
 @login_required
@@ -141,13 +150,23 @@ def notes(request):
         else:
             messages.success(request, f'Saved "{note.word}".')
         return redirect('notes')
-    return render(request, 'practice/notes.html', {'notes': items, 'q': q, 'count': items.count()})
+    return render(request, 'practice/notes.html', {
+        'notes': items, 'q': q, 'count': items.count(), 'question_notes': services.notes_list(request.user, q),
+    })
 
 
 @require_POST
 @login_required
 def note_delete(request, id):
     VocabNote.objects.filter(user=request.user, pk=id).delete()
+    messages.info(request, 'Note deleted.')
+    return redirect('notes')
+
+
+@require_POST
+@login_required
+def question_note_delete(request, id):
+    QuestionNote.objects.filter(user=request.user, pk=id).delete()
     messages.info(request, 'Note deleted.')
     return redirect('notes')
 
@@ -166,7 +185,8 @@ def session_delete(request, id):
 def api_questions(request):
     ids = [q for q in request.GET.get('ids', '').split(',') if q][:services.SESSION_QUESTIONS]
     return JsonResponse({'questions': services.bundle(ids), 'history': services.history(request.user, ids),
-                         'flags': services.flags(request.user, ids)})
+                         'flags': services.flags(request.user, ids),
+                         'notes': services.question_notes(request.user, ids)})
 
 
 @require_POST
@@ -216,6 +236,19 @@ def api_sessions(request):
 def api_session_delete(request, id):
     deleted, _ = PracticeSession.objects.filter(user=request.user, pk=id).delete()
     return JsonResponse({'deleted': bool(deleted)})
+
+
+@require_POST
+@_api_login_required
+def api_question_notes(request):
+    """{qid, text, hl}: the student's note and highlights on one question (practice, homework or mock)."""
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    error = services.save_question_note(request.user, data)
+    if error:
+        return JsonResponse({'error': error}, status=400)
+    return JsonResponse({'saved': True})
 
 
 @require_http_methods(['GET', 'POST'])

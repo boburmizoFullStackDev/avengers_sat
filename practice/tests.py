@@ -8,11 +8,11 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from exams.content import import_folder
+from exams.content import _question_used, import_folder
 from exams.models import Question
 
 from . import services
-from .models import HISTORY_LIMIT, PracticeAttempt, PracticeSession, VocabNote
+from .models import HISTORY_LIMIT, PracticeAttempt, PracticeSession, QuestionNote, VocabNote
 
 SAMPLE = Path(settings.CONTENT_DIR) / '_sample'
 
@@ -106,6 +106,13 @@ class CheckFlowTests(Base):
 
 
 class SessionTests(Base):
+    def test_questions_carry_their_difficulty_but_no_key(self):
+        Question.objects.filter(qid='bank-01').update(difficulty='hard')
+        q = services.bundle(['bank-01', 'sample-01'])
+        self.assertEqual([x['qid'] for x in q], ['bank-01'])
+        self.assertEqual(q[0]['difficulty'], 'hard')          # "View by Difficulty"
+        self.assertFalse({'answer', 'solution', 'why', 'key'} & set(q[0]))
+
     def test_save_and_update_session(self):
         body = {'subject': 'math', 'title': 'Algebra', 'ids': ['bank-01', 'bank-02', 'sample-01', 'nope'], 'i': 1,
                 'marked': {'bank-02': True}, 'st': {'bank-01': {'w': ['B'], 's': True, 'r': False, 'a': 'C'}}}
@@ -236,3 +243,63 @@ class NoteTests(Base):
         self.client.delete(f'/api/notes/{nid}/')
         self.assertFalse(VocabNote.objects.exists())
         self.assertEqual(self.client.post('/api/notes/', json.dumps({'word': ' '}), content_type='application/json').status_code, 400)
+
+
+class QuestionNoteTests(Base):
+    HL = {'p': 'l', 's': 0, 'e': 9, 'c': 'yellow', 'q': 'The graph', 'n': 'look here'}
+
+    def save(self, **body):
+        return self.client.post('/api/question-notes/', json.dumps(body), content_type='application/json')
+
+    def test_saved_and_shown_again(self):
+        self.assertEqual(self.save(qid='bank-01', text=' vertex! ', hl=[self.HL]).status_code, 200)
+        self.client.post('/api/notes/', json.dumps({'word': 'vertex', 'meaning': 'top', 'qid': 'bank-01'}), content_type='application/json')
+        saved = self.client.get('/api/practice/questions/?ids=bank-01').json()['notes']['bank-01']
+        self.assertEqual(saved['text'], 'vertex!')
+        self.assertEqual(saved['hl'], [self.HL])
+        self.assertEqual(saved['words'][0]['word'], 'vertex')
+        page = self.client.get('/practice/question/bank-01/')
+        self.assertEqual(page.context['config']['notes']['bank-01']['text'], 'vertex!')
+        self.assertContains(self.client.get('/notes/'), 'vertex!')
+        self.assertContains(self.client.get('/notes/?q=look+here'), '/practice/question/bank-01/')
+        self.assertNotContains(self.client.get('/notes/?q=nothing'), '/practice/question/bank-01/')
+
+    def test_replaced_then_deleted_when_empty(self):
+        self.save(qid='bank-01', text='one', hl=[])
+        self.save(qid='bank-01', text='two', hl=[])
+        self.assertEqual(QuestionNote.objects.get().text, 'two')
+        self.save(qid='bank-01', text='  ', hl=[])
+        self.assertFalse(QuestionNote.objects.exists())
+
+    def test_bad_input(self):
+        self.assertEqual(self.save(qid='nope', text='x').status_code, 400)
+        self.assertEqual(self.save(qid=['bank-01'], text='x').status_code, 400)
+        bad = [None, 3, {}, {**self.HL, 'c': 'red;'}, {**self.HL, 's': 9}, {**self.HL, 'e': '9'}, {**self.HL, 'p': 'x'}, {**self.HL, 'c': []}]
+        self.save(qid='bank-01', text='x', hl=bad)
+        self.assertEqual(QuestionNote.objects.get().highlights, [])
+
+    def test_private(self):
+        self.save(qid='bank-01', text='secret', hl=[])
+        note = QuestionNote.objects.get()
+        self.client.force_login(User.objects.create_user('vali', 'vali@example.com', 'pw-12345-long'))
+        self.assertNotContains(self.client.get('/notes/'), 'secret')
+        self.assertEqual(self.client.get('/api/practice/questions/?ids=bank-01').json()['notes'], {})
+        self.client.post(f'/notes/question/{note.pk}/delete/')
+        self.assertTrue(QuestionNote.objects.exists())
+
+    def test_notes_on_a_mock_link_to_the_test_and_never_open_it_in_practice(self):
+        self.save(qid='sample-01', text='mock note', hl=[])
+        page = self.client.get('/notes/')
+        self.assertContains(page, 'mock note')
+        self.assertNotContains(page, '/practice/question/sample-01/')
+        self.assertEqual(self.client.get('/practice/question/sample-01/').status_code, 404)
+
+    def test_eliminated_choices_are_kept_with_the_session(self):
+        body = {'ids': ['bank-01'], 'subject': 'math', 'title': 'T', 'st': {'bank-01': {'w': [], 'x': ['C', 'A', 'A', 'Z', 5]}}}
+        res = self.client.post('/api/practice/sessions/', json.dumps(body), content_type='application/json')
+        self.assertEqual(res.json()['session']['st']['bank-01']['x'], ['A', 'C'])
+
+    def test_import_keeps_a_question_with_notes(self):
+        self.save(qid='bank-01', text='keep me', hl=[])
+        self.assertTrue(_question_used(Question.objects.get(qid='bank-01')))
+        self.assertFalse(_question_used(Question.objects.get(qid='bank-02')))

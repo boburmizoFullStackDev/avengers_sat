@@ -3,6 +3,7 @@
 Every secret and environment-specific value comes from `.env` (python-decouple).
 See `.env.example` for the list of names.
 """
+import sys
 from pathlib import Path
 
 from decouple import Csv, config
@@ -105,6 +106,14 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static']
+# A page must never run with an old script or stylesheet from the browser's cache (nginx keeps static files for 7 days).
+# Production: every file name carries a hash of its content, made by collectstatic. Development: ?v=<last change>.
+if 'test' not in sys.argv:
+    STORAGES = {
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'core.storage.DevStaticFilesStorage' if DEBUG
+                        else 'django.contrib.staticfiles.storage.ManifestStaticFilesStorage'},
+    }
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 

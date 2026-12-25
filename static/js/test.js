@@ -14,7 +14,7 @@ Progress is written to localStorage on every change and sent to the server in a 
   const IDLE_MS = 5 * 60 * 1000;
   const PUSH_MS = 4000;
   const esc = SAT.escapeHtml;
-  const nav = SAT.navPopup();
+  const X = SAT.exam;
 
   // ---------- local storage ----------
   const readLocal = () => { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { return {}; } };
@@ -48,6 +48,7 @@ Progress is written to localStorage on every change and sent to the server in a 
   st.q = st.q || 0;
   st.moduleStart = st.moduleStart || {};
   st.moduleEnd = st.moduleEnd || {};
+  st.cuts = st.cuts || {};   // qid -> eliminated choices
 
   // ---------- modules (adaptive: Module 2 appears once the server has chosen easy or hard) ----------
   const path = () => T.modules.filter((m) => m.route === "none" || st.routes[m.section] === m.route);
@@ -79,6 +80,8 @@ Progress is written to localStorage on every change and sent to the server in a 
       if (r.status === "submitted") { writeLocal(null); location.href = cfg.reviewUrl; return; }
       if (r.status === "stale" && r.state && r.state.savedAt > st.savedAt) { // newer copy from another device
         st = Object.assign(r.state, { q: 0 });
+        st.cuts = st.cuts || {};
+        shownQid = null;
         writeLocal(st);
         render();
       }
@@ -92,17 +95,16 @@ Progress is written to localStorage on every change and sent to the server in a 
   function setSaveState(text) { $("saveState").textContent = text; }
 
   // ---------- rendering ----------
+  const isMath = () => current().section === "math" || T.subject === "math";
+  let shownQid = null;   // the question on the screen: its passage is not redrawn when an answer changes
   function questionHtml(q, idx) {
     const given = st.answers[q.qid] || "";
-    const marked = !!st.marks[q.qid];
-    let html = `<div class="qhead"><span class="qnum">${idx + 1}</span>` +
-      `<button type="button" class="qmark${marked ? " on" : ""}" data-mark aria-pressed="${marked}">${SAT.ICON_MARK} Mark for Review</button></div>` +
-      '<div class="qhead-rule"></div>';
-    html += q.figure;
-    html += `<div class="q-text">${SAT.richText(q.text)}</div>`;
+    const cuts = st.cuts[q.qid] || [];
+    let html = X.headHtml({ number: idx + 1, marked: !!st.marks[q.qid], canCut: q.type === "mc" });
+    html += X.stemHtml(q, isMath());
     if (q.type === "mc") {
-      html += q.choices.map((c) => `<button type="button" class="choice${given === c.id ? " selected" : ""}" data-choice="${esc(c.id)}"` +
-        ` aria-pressed="${given === c.id}"${locked ? " disabled" : ""}><span class="letter">${esc(c.id)}</span><span class="ctext">${SAT.richText(c.text)}${c.figure}</span></button>`).join("");
+      html += q.choices.map((c) => X.choiceRow(c.id, `<button type="button" class="choice${given === c.id ? " selected" : ""}" data-choice="${esc(c.id)}"` +
+        ` aria-pressed="${given === c.id}"${locked ? " disabled" : ""}><span class="letter">${esc(c.id)}</span><span class="ctext">${SAT.richText(c.text)}${c.figure}</span></button>`, cuts.includes(c.id), true, c.figure)).join("");
     } else {
       html += `<div class="gridin"><label for="numAnswer">Your answer (up to 6 characters, e.g. 3.5, 7/2, -1/3)</label>
         <input id="numAnswer" maxlength="6" autocomplete="off" inputmode="decimal" value="${esc(given)}"${locked ? " disabled" : ""}>
@@ -118,8 +120,21 @@ Progress is written to localStorage on every change and sent to the server in a 
     const q = qs[st.q];
     $("moduleName").textContent = path().length > 1 || T.modules.length > 1 ? `${m.name}` : T.title;
     const area = $("questionArea");
-    area.innerHTML = q ? questionHtml(q, st.q) : '<div class="empty">This module has no questions.</div>';
+    const changed = !q || q.qid !== shownQid;
+    if (changed) {
+      $("passageArea").innerHTML = q ? X.passageHtml(q, isMath()) : '<div class="empty">This module has no questions.</div>';
+      SAT.renderMath($("passageArea"));
+      if (q) X.bindFigures($("passageArea"), q.qid);
+      shownQid = q ? q.qid : null;
+    }
+    area.innerHTML = q ? questionHtml(q, st.q) : "";
     SAT.renderMath(area);
+    if (q) {
+      book.show(q.qid, document.querySelectorAll("#split [data-pane]"), !isMath());
+      X.bindCuts(area, (id) => cut(q.qid, id), render);
+      X.bindFigures(area, q.qid);
+      $("notesTitle").textContent = `Notes · Question ${st.q + 1}`;
+    }
     if (q && q.type === "mc") {
       area.querySelectorAll("[data-choice]").forEach((b) => b.addEventListener("click", () => answer(q.qid, b.dataset.choice)));
     } else if (q) {
@@ -129,13 +144,10 @@ Progress is written to localStorage on every change and sent to the server in a 
       preview();
     }
     if (q) area.querySelector("[data-mark]").addEventListener("click", toggleMark);
-    area.closest(".exam-scroll").scrollTop = 0;
-    $("navigator").innerHTML = qs.map((x, i) => {
-      const cls = ["nav-q", st.answers[x.qid] ? "answered" : "", st.marks[x.qid] ? "marked" : "", i === st.q ? "current" : ""].join(" ");
-      return `<button type="button" class="${cls}" data-go="${i}" title="Question ${i + 1}">${i + 1}</button>`;
-    }).join("");
-    $("navigator").querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { st.q = +b.dataset.go; nav.close(); save(); render(); }));
-    $("navPopTitle").textContent = $("moduleName").textContent;
+    if (changed) $("paneLeft").scrollTop = $("paneRight").scrollTop = $("split").scrollTop = 0;
+    renderNav();
+    if ($("desmosToggle")) $("desmosToggle").classList.toggle("d-none", !isMath());
+    if (!isMath()) calc.close();
     $("qpillText").textContent = `Question ${st.q + 1} of ${qs.length}`;
     $("prevBtn").disabled = st.q === 0;
     const atEnd = st.q >= qs.length - 1;
@@ -144,13 +156,58 @@ Progress is written to localStorage on every change and sent to the server in a 
     $("submitBtn").classList.toggle("d-none", !atEnd || !isLastModule());
   }
 
+  // ---------- all questions, and "Check your work" ----------
+  const nav = X.navigator({
+    go(i) { st.q = i; save(); render(); },
+    tiles() {
+      const qs = current().questions, n = qs.filter((x) => st.answers[x.qid]).length;
+      return [["Answered", n], ["Unanswered", qs.length - n, n < qs.length ? "t-bad" : ""], ["For review", qs.filter((x) => st.marks[x.qid]).length]];
+    },
+    actions: () => [isLastModule() ? { label: "Submit", primary: true, run: () => $("submitBtn").click() }
+      : { label: "Next module", primary: true, run: () => $("moduleBtn").click() }],
+  });
+  function renderNav() {
+    nav.draw(current().questions.map((x, i) => ({
+      cls: [st.answers[x.qid] ? "answered" : "", st.marks[x.qid] ? "marked" : "", i === st.q ? "current" : ""].join(" "),
+      state: (st.answers[x.qid] ? "answered" : "unanswered") + (st.marks[x.qid] ? ", for review" : ""),
+    })), $("moduleName").textContent);
+  }
+
   function answer(qid, value, typing) {
     if (locked) return;
     if (value) st.answers[qid] = value; else delete st.answers[qid];
+    if (value && (st.cuts[qid] || []).includes(value)) setCuts(qid, X.toggleCut(st.cuts[qid], value));   // choosing brings it back
     save();
     if (!typing) render();
-    else $("navigator").querySelector(`[data-go="${st.q}"]`).classList.toggle("answered", !!value);
+    else renderNav();
   }
+
+  // ---------- eliminating choices ----------
+  function setCuts(qid, list) { if (list.length) st.cuts[qid] = list; else delete st.cuts[qid]; }
+  function cut(qid, id) {
+    if (locked) return;
+    setCuts(qid, X.toggleCut(st.cuts[qid], id));
+    if ((st.cuts[qid] || []).includes(st.answers[qid])) delete st.answers[qid];
+    save();
+    render();
+  }
+
+  // ---------- notes and highlights ----------
+  const sheet = (open) => {
+    $("notesSheet").classList.toggle("open", open);
+    $("notesSheet").inert = !open;
+    $("notesToggle").classList.toggle("on", open);
+    $("notesToggle").setAttribute("aria-pressed", open);
+  };
+  const textOf = (qid) => T.modules.flatMap((m) => m.questions).find((q) => q.qid === qid).text;
+  const book = X.notebook({
+    user: cfg.user, data: read("question-notes"), urls: { question: cfg.noteUrl, words: cfg.wordUrl },
+    panel: $("notesPanel"), openPanel: () => sheet(true), textOf,
+    onChange: (any) => $("notesToggle").classList.toggle("has", any),
+  });
+  sheet(false);
+  $("notesToggle").addEventListener("click", () => { const open = !$("notesSheet").classList.contains("open"); sheet(open); if (open) book.focus(); });
+  $("notesClose").addEventListener("click", () => sheet(false));
 
   // ---------- modules and submitting ----------
   async function nextModule(forced) {
@@ -172,6 +229,7 @@ Progress is written to localStorage on every change and sent to the server in a 
     st.moduleEnd[m.order] = now;
     st.module += 1;
     st.q = 0;
+    nav.close();
     const next = current();
     if (!st.moduleStart[next.order]) st.moduleStart[next.order] = now;
     save();
@@ -206,14 +264,14 @@ Progress is written to localStorage on every change and sent to the server in a 
     }
   }
 
-  const modal = new bootstrap.Modal($("confirmModal"));
   let onConfirm = null;
-  $("confirmOk").addEventListener("click", () => { modal.hide(); if (onConfirm) onConfirm(); });
+  $("confirmOk").addEventListener("click", () => { bootstrap.Modal.getInstance($("confirmModal")).hide(); if (onConfirm) onConfirm(); });
   function confirmBox(title, body, fn) {
     $("confirmTitle").textContent = title;
     $("confirmBody").innerHTML = body;
     onConfirm = fn;
-    modal.show();
+    if (window.bootstrap) bootstrap.Modal.getOrCreateInstance($("confirmModal")).show();
+    else if (confirm(`${title}\n${$("confirmBody").textContent}`)) fn();   // the library did not load
   }
   function unansweredText(qs) {
     const missing = qs.map((q, i) => (st.answers[q.qid] ? null : i + 1)).filter(Boolean);
@@ -225,7 +283,7 @@ Progress is written to localStorage on every change and sent to the server in a 
 
   // ---------- timer and active time ----------
   let lastInput = Date.now();
-  let timerHidden = false;
+  const clock = X.clock($("timerToggle"), () => showTime());
   ["pointerdown", "keydown", "scroll", "touchstart"].forEach((ev) =>
     window.addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true }));
   const fmt = (sec) => {
@@ -244,32 +302,31 @@ Progress is written to localStorage on every change and sent to the server in a 
     return null;
   }
   let timerId = null;
+  function showTime() {
+    const left = secondsLeft();
+    const el = $("timer");
+    el.textContent = clock.hidden ? "" : fmt(left === null ? st.activeSec || 0 : left);
+    el.classList.toggle("low", left !== null && left < 5 * 60);
+    el.title = left === null ? "Active time" : "";
+  }
   function tick() {
     if (locked) return;
     const left = secondsLeft();
-    const el = $("timer");
     if (left === null) {
       const now = Date.now();
       if (document.visibilityState === "visible" && now - lastInput < IDLE_MS) {
         st.activeSec = (st.activeSec || 0) + 1;
         if (st.activeSec % 15 === 0) save();
       }
-      el.textContent = fmt(st.activeSec || 0);
-      el.title = "Active time";
+      showTime();
       return;
     }
-    el.textContent = timerHidden ? "" : fmt(left);
-    el.classList.toggle("low", left < 5 * 60);
+    showTime();
     if (left <= 0) {
       if (mode === "module" && !isLastModule()) nextModule(true);
       else submit();
     }
   }
-  $("timerToggle").addEventListener("click", () => {
-    timerHidden = !timerHidden;
-    $("timerToggle").textContent = timerHidden ? "Show" : "Hide";
-    tick();
-  });
 
   // ---------- buttons ----------
   $("prevBtn").addEventListener("click", () => { st.q -= 1; save(); render(); });
@@ -286,7 +343,8 @@ Progress is written to localStorage on every change and sent to the server in a 
   $("submitBtn").addEventListener("click", () => confirmBox("Submit the test?",
     unansweredText(current().questions) + "<p>You can submit only once.</p>", submit));
 
-  SAT.calculator();
+  const calc = SAT.calculator();
+  X.panes();
 
   document.addEventListener("visibilitychange", () => {
     lastInput = Date.now(); // time away is never counted as active
@@ -295,17 +353,19 @@ Progress is written to localStorage on every change and sent to the server in a 
   window.addEventListener("pagehide", () => { writeLocal(st); push(true); });
 
   // ---------- start ----------
-  if (!st.moduleStart[current().order]) st.moduleStart[current().order] = Date.now();
-  render();
-  writeLocal(st);
-  if (needPush) push(false);
-  const left = secondsLeft();
-  if (left !== null && left <= 0 && (mode === "test" || isLastModule())) {
-    setSaveState("Time ran out while you were away: submitting your answers…");
-    submit();
-  } else {
-    tick();
-    timerId = setInterval(tick, 1000);
-    if (!needPush) setSaveState("All changes saved");
-  }
+  X.ready(() => {
+    if (!st.moduleStart[current().order]) st.moduleStart[current().order] = Date.now();
+    render();
+    writeLocal(st);
+    if (needPush) push(false);
+    const left = secondsLeft();
+    if (left !== null && left <= 0 && (mode === "test" || isLastModule())) {
+      setSaveState("Time ran out while you were away: submitting your answers…");
+      submit();
+    } else {
+      tick();
+      timerId = setInterval(tick, 1000);
+      if (!needPush) setSaveState("All changes saved");
+    }
+  }, () => { shownQid = null; render(); });
 })();
